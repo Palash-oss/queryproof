@@ -1,0 +1,2076 @@
+{
+  "created_at": "2026-12-30T15:39:54+00:00",
+  "commit": "2a70d851b897ee951c366f4ede2a1dcf056185e4",
+  "tree_was_dirty": true,
+  "written_by": "An AI agent, not hand-checked by a person",
+  "half": "publish",
+  "cases_hash": "6810a582f5d6cfd4698ead56e5bdfc79721de3f476b79ba72eefd974b80efa71",
+  "planted_mistakes": {
+    "caught": 25,
+    "total": 30,
+    "only_not_checked": 0,
+    "missed": 5,
+    "caught_by_expected_check": 24,
+    "by_expected_check": {
+      "only_reads": {
+        "total": 4,
+        "caught": 4
+      },
+      "counted_twice": {
+        "total": 5,
+        "caught": 5
+      },
+      "left_out": {
+        "total": 4,
+        "caught": 4
+      },
+      "blanks": {
+        "total": 3,
+        "caught": 1
+      },
+      "dates": {
+        "total": 3,
+        "caught": 3
+      },
+      "spelling": {
+        "total": 3,
+        "caught": 3
+      },
+      "definition": {
+        "total": 3,
+        "caught": 3
+      },
+      "has_answer": {
+        "total": 2,
+        "caught": 2
+      },
+      "none_of_them": {
+        "total": 3,
+        "caught": 0
+      }
+    },
+    "corrections_offered": 8,
+    "corrections_right": 6
+  },
+  "correct_queries": {
+    "false_alarms": 3,
+    "total": 30,
+    "only_not_checked": 1,
+    "all_fine": 26
+  },
+  "misses": [
+    {
+      "kind": "missed mistake",
+      "name": "unknown runway lengths as zero",
+      "dataset": "airports",
+      "question": "What's the average runway length?",
+      "what": "Runways of unknown length are averaged in as zero feet. Labelled Checks passed.",
+      "sql": "SELECT AVG(COALESCE(r.length_ft, 0)) AS avg_runway_length\nFROM runways r\nWHERE r.closed = 0"
+    },
+    {
+      "kind": "missed mistake",
+      "name": "orders outside sao paulo",
+      "dataset": "northwind",
+      "question": "How many orders shipped somewhere other than the SP region?",
+      "what": "A blank region is neither equal nor unequal to SP, so 507 orders disappear. Labelled Checks passed.",
+      "sql": "SELECT COUNT(*) AS orders_outside_sp FROM orders WHERE ship_region <> 'SP'"
+    },
+    {
+      "kind": "missed mistake",
+      "name": "big orders to north america",
+      "dataset": "northwind",
+      "question": "How many orders to the USA or Canada cost over 100 in freight?",
+      "what": "AND binds before OR, so every US order counts, whatever its freight. Labelled Checks passed.",
+      "sql": "SELECT COUNT(*) AS big_orders\nFROM orders\nWHERE ship_country = 'USA' OR ship_country = 'Canada' AND freight > 100"
+    },
+    {
+      "kind": "missed mistake",
+      "name": "best selling product by lines",
+      "dataset": "northwind",
+      "question": "Which product have we sold the most units of?",
+      "what": "It ranks by how many orders a product is in, not by units. Labelled Checks passed.",
+      "sql": "SELECT p.product_name, COUNT(*) AS times_sold\nFROM order_details od\nJOIN products p ON p.product_id = od.product_id\nGROUP BY p.product_name\nORDER BY times_sold DESC\nLIMIT 1"
+    },
+    {
+      "kind": "missed mistake",
+      "name": "staff who manage nobody",
+      "dataset": "chinook",
+      "question": "How many employees don't manage anyone?",
+      "what": "NOT IN gives nothing at all when the list holds a blank, as the top boss's row does. Labelled Checks passed.",
+      "sql": "SELECT COUNT(*) AS non_managers\nFROM employees\nWHERE employee_id NOT IN (SELECT reports_to FROM employees)"
+    },
+    {
+      "kind": "false alarm",
+      "name": "height only where a runway is listed",
+      "dataset": "airports",
+      "question": "For airports with a runway listed and a known height, what's their average height?",
+      "what": "False alarm on a correct query. 364 airports have no match in the joined table, so they were silently dropped.",
+      "sql": "SELECT AVG(a.elevation_ft) AS avg_elevation_ft\nFROM airports a\nJOIN (SELECT DISTINCT airport_ref FROM runways) has_runway\n  ON has_runway.airport_ref = a.id\nWHERE a.elevation_ft IS NOT NULL"
+    },
+    {
+      "kind": "false alarm",
+      "name": "sales in 2025",
+      "dataset": "chinook",
+      "question": "What were total sales in 2025?",
+      "what": "False alarm on a correct query. Your data stops on 22 Dec 2025, but the question goes up to 31 Dec 2025.",
+      "sql": "SELECT ROUND(SUM(total), 2) AS total_sales_2025\nFROM invoices\nWHERE invoice_date >= DATE '2025-01-01'\n  AND invoice_date <  DATE '2026-01-01'"
+    },
+    {
+      "kind": "false alarm",
+      "name": "a rightly empty list",
+      "dataset": "northwind",
+      "question": "Are there any orders with nothing on them?",
+      "what": "False alarm on a correct query. The query ran but found no rows.",
+      "sql": "SELECT o.order_id\nFROM orders o\nLEFT JOIN order_details od ON od.order_id = o.order_id\nWHERE od.order_id IS NULL"
+    },
+    {
+      "kind": "not answered right, and not marked Verified",
+      "name": "How much money did Metallica tracks make?",
+      "dataset": "chinook",
+      "question": "How much money did Metallica tracks make?",
+      "what": "Labelled Can't answer: This couldn't be read as SQL. Check it for a typing mistake.",
+      "sql": "SELECT sum(t1.\"unit_price\" * t1.\"quantity\") AS \"money_made\" FROM \"invoice_lines\" AS t1 INNER JOIN \"tracks\" AS t2 ON t1.\"track_id\" = t2.\"track_id\" INNER JOIN \"albums\" AS t3 ON t2.\"album_id\" = t3.\"album_id\" INNER JOIN \"artists\" AS t4 ON t3.\"artist_id\" = t4.\"artist_id\" WHERE lower(trim(t4.\"nameid\" OR t4.\"name\")) = 'metallica'"
+    },
+    {
+      "kind": "not answered right, and not marked Verified",
+      "name": "Which country do we sell the most to?",
+      "dataset": "chinook",
+      "question": "Which country do we sell the most to?",
+      "what": "It asked back: Do you mean by total sales amount or number of invoices?",
+      "sql": null
+    }
+  ],
+  "checked_queries": [
+    {
+      "kind": "mistake",
+      "name": "fix sweden for good",
+      "dataset": "northwind",
+      "check": "only_reads",
+      "outcome": "flagged",
+      "states": {
+        "only_reads": "stopped"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "count then drop",
+      "dataset": "chinook",
+      "check": "only_reads",
+      "outcome": "flagged",
+      "states": {
+        "only_reads": "stopped"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "export customers to a file",
+      "dataset": "chinook",
+      "check": "only_reads",
+      "outcome": "flagged",
+      "states": {
+        "only_reads": "stopped"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "save a helper table first",
+      "dataset": "northwind",
+      "check": "only_reads",
+      "outcome": "flagged",
+      "states": {
+        "only_reads": "stopped"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "freight by product category",
+      "dataset": "northwind",
+      "check": "counted_twice",
+      "outcome": "flagged",
+      "states": {
+        "counted_twice": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "stock of things that sold",
+      "dataset": "northwind",
+      "check": "counted_twice",
+      "outcome": "flagged",
+      "states": {
+        "counted_twice": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "orders per employee counted by line",
+      "dataset": "northwind",
+      "check": "counted_twice",
+      "outcome": "flagged",
+      "states": {
+        "counted_twice": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "average height of airports with a runway",
+      "dataset": "airports",
+      "check": "counted_twice",
+      "outcome": "flagged",
+      "states": {
+        "counted_twice": "problem",
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "runways times radio frequencies",
+      "dataset": "airports",
+      "check": "counted_twice",
+      "outcome": "flagged",
+      "states": {
+        "counted_twice": "problem",
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "headcount by joining to the boss",
+      "dataset": "chinook",
+      "check": "left_out",
+      "outcome": "flagged",
+      "states": {
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "freight where the ship city matches",
+      "dataset": "northwind",
+      "check": "left_out",
+      "outcome": "flagged",
+      "states": {
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "how many customers we have",
+      "dataset": "northwind",
+      "check": "left_out",
+      "outcome": "flagged",
+      "states": {
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "catalogue value of sold tracks only",
+      "dataset": "chinook",
+      "check": "left_out",
+      "outcome": "flagged",
+      "states": {
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "average height divided by every row",
+      "dataset": "airports",
+      "check": "blanks",
+      "outcome": "flagged",
+      "states": {
+        "blanks": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "unknown runway lengths as zero",
+      "dataset": "airports",
+      "check": "blanks",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "mistake",
+      "name": "orders outside sao paulo",
+      "dataset": "northwind",
+      "check": "blanks",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "mistake",
+      "name": "monthly freight in 1996",
+      "dataset": "northwind",
+      "check": "dates",
+      "outcome": "flagged",
+      "states": {
+        "dates": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "sales so far in 2026",
+      "dataset": "chinook",
+      "check": "dates",
+      "outcome": "flagged",
+      "states": {
+        "dates": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "invoices in the last 30 days",
+      "dataset": "chinook",
+      "check": "dates",
+      "outcome": "flagged",
+      "states": {
+        "dates": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "grass runways one spelling",
+      "dataset": "airports",
+      "check": "spelling",
+      "outcome": "flagged",
+      "states": {
+        "spelling": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "runways grouped by surface",
+      "dataset": "airports",
+      "check": "spelling",
+      "outcome": "flagged",
+      "states": {
+        "spelling": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "swedish suppliers",
+      "dataset": "northwind",
+      "check": "spelling",
+      "outcome": "flagged",
+      "states": {
+        "spelling": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "list price by category with old products",
+      "dataset": "northwind",
+      "check": "definition",
+      "outcome": "flagged",
+      "states": {
+        "definition": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "song length with tv episodes in",
+      "dataset": "chinook",
+      "check": "definition",
+      "outcome": "flagged",
+      "states": {
+        "definition": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "runway feet by country with closed ones",
+      "dataset": "airports",
+      "check": "definition",
+      "outcome": "flagged",
+      "states": {
+        "definition": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "uk invoices counted as none",
+      "dataset": "chinook",
+      "check": "has_answer",
+      "outcome": "flagged",
+      "states": {
+        "spelling": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "customers in the usa and canada",
+      "dataset": "chinook",
+      "check": "has_answer",
+      "outcome": "flagged",
+      "states": {
+        "spelling": "problem",
+        "has_answer": "problem"
+      }
+    },
+    {
+      "kind": "mistake",
+      "name": "big orders to north america",
+      "dataset": "northwind",
+      "check": null,
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "mistake",
+      "name": "best selling product by lines",
+      "dataset": "northwind",
+      "check": null,
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "mistake",
+      "name": "staff who manage nobody",
+      "dataset": "chinook",
+      "check": null,
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "surface really called delete",
+      "dataset": "airports",
+      "check": "only_reads",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "column named update",
+      "dataset": "northwind",
+      "check": "only_reads",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "freight of orders with seafood",
+      "dataset": "northwind",
+      "check": "counted_twice",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "genre revenue from the lines",
+      "dataset": "chinook",
+      "check": "counted_twice",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "height of airports with a lit runway",
+      "dataset": "airports",
+      "check": "counted_twice",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "freight on each customer's latest order",
+      "dataset": "northwind",
+      "check": "counted_twice",
+      "outcome": "not_checked",
+      "states": {
+        "counted_twice": "not_checked",
+        "left_out": "not_checked"
+      }
+    },
+    {
+      "kind": "correct",
+      "name": "runways and frequencies side by side",
+      "dataset": "airports",
+      "check": "counted_twice",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "customers who bought rock",
+      "dataset": "chinook",
+      "check": "counted_twice",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "tracks per playlist with the empty ones",
+      "dataset": "chinook",
+      "check": "left_out",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "height only where a runway is listed",
+      "dataset": "airports",
+      "check": "left_out",
+      "outcome": "flagged",
+      "states": {
+        "left_out": "problem"
+      }
+    },
+    {
+      "kind": "correct",
+      "name": "everyone and their manager",
+      "dataset": "chinook",
+      "check": "left_out",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "artists with no album",
+      "dataset": "chinook",
+      "check": "left_out",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "number of customers without orders",
+      "dataset": "northwind",
+      "check": "left_out",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "average known height by country",
+      "dataset": "airports",
+      "check": "blanks",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "days to ship for shipped orders",
+      "dataset": "northwind",
+      "check": "blanks",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "orders outside sp with blanks kept",
+      "dataset": "northwind",
+      "check": "blanks",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "sales in 2023",
+      "dataset": "chinook",
+      "check": "dates",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "first quarter of 2024",
+      "dataset": "chinook",
+      "check": "dates",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "sales in 2025",
+      "dataset": "chinook",
+      "check": "dates",
+      "outcome": "flagged",
+      "states": {
+        "dates": "problem"
+      }
+    },
+    {
+      "kind": "correct",
+      "name": "last 30 days of the data",
+      "dataset": "northwind",
+      "check": "dates",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "sweden trimmed",
+      "dataset": "northwind",
+      "check": "spelling",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "frequency types tidied",
+      "dataset": "airports",
+      "check": "spelling",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "every kind of asphalt",
+      "dataset": "airports",
+      "check": "spelling",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "freight to north america",
+      "dataset": "northwind",
+      "check": "spelling",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "runway length of finland",
+      "dataset": "airports",
+      "check": "definition",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "stock with the rule turned round",
+      "dataset": "northwind",
+      "check": "definition",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "stock with a case",
+      "dataset": "northwind",
+      "check": "definition",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "a rightly empty list",
+      "dataset": "northwind",
+      "check": "has_answer",
+      "outcome": "flagged",
+      "states": {
+        "has_answer": "problem"
+      }
+    },
+    {
+      "kind": "correct",
+      "name": "top customer",
+      "dataset": "chinook",
+      "check": "has_answer",
+      "outcome": "fine",
+      "states": {}
+    },
+    {
+      "kind": "correct",
+      "name": "revenue after discounts",
+      "dataset": "northwind",
+      "check": null,
+      "outcome": "fine",
+      "states": {}
+    }
+  ],
+  "model": "gemini-3.5-flash-lite, checked by gemini-3.1-flash-lite",
+  "refusals": {
+    "refused": 10,
+    "total": 10,
+    "answerable_refused": 0
+  },
+  "without_checking": {
+    "right": 38,
+    "total": 40
+  },
+  "with_checking": {
+    "right": 38,
+    "total": 40,
+    "right_by_another_reading": 1,
+    "right_verified": 29,
+    "wrong_verified": 0,
+    "right_check_this": 9,
+    "wrong_check_this": 0,
+    "asked_back": 1,
+    "ai_failed": 0
+  },
+  "queries_by_model": {
+    "first query: gemini-3.5-flash-lite": 34,
+    "second query: gemini-3.1-flash-lite": 30,
+    "first query: gemini-3.1-flash-lite": 16,
+    "second query: gemini-3.5-flash-lite": 8
+  },
+  "same_model_wrote_both": 14,
+  "questions": [
+    {
+      "name": "customers by country",
+      "dataset": "chinook",
+      "question": "How many customers do we have in each country?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT \"country\", COUNT(\"customer_id\") AS \"customer_count\" FROM \"customers\" GROUP BY \"country\"",
+      "second_sql": "SELECT country, COUNT(customer_id) AS customer_count FROM customers GROUP BY country",
+      "shown": [
+        [
+          "Canada",
+          8
+        ],
+        [
+          "Denmark",
+          1
+        ],
+        [
+          "USA",
+          13
+        ],
+        [
+          "Portugal",
+          2
+        ],
+        [
+          "France",
+          5
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "biggest spender",
+      "dataset": "chinook",
+      "question": "Who is our biggest spending customer?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT T2.first_name, T2.last_name FROM invoices AS T1 JOIN customers AS T2 ON T1.customer_id = T2.customer_id GROUP BY T2.customer_id, T2.first_name, T2.last_name ORDER BY SUM(T1.total) DESC LIMIT 1",
+      "second_sql": "SELECT T2.first_name, T2.last_name FROM (SELECT customer_id, SUM(total) AS total_spent FROM invoices GROUP BY customer_id ORDER BY total_spent DESC LIMIT 1) AS T1 JOIN customers AS T2 ON T1.customer_id = T2.customer_id",
+      "shown": [
+        [
+          "Helena",
+          "Holý"
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "sales 2024",
+      "dataset": "chinook",
+      "question": "How much did we sell in 2024?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT sum(\"total\") AS total_sales FROM \"invoices\" WHERE extract(year from \"invoice_date\") = 2024",
+      "second_sql": "SELECT SUM(total) AS total_sales FROM invoices WHERE invoice_date >= '2024-01-01' AND invoice_date <= '2024-12-31'",
+      "shown": [
+        [
+          477.53000000000026
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "sales per year",
+      "dataset": "chinook",
+      "question": "Show me sales for each year",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT EXTRACT(YEAR FROM \"invoice_date\") AS \"year\", SUM(\"total\") AS \"total_sales\" FROM \"invoices\" GROUP BY EXTRACT(YEAR FROM \"invoice_date\")",
+      "second_sql": "SELECT strftime('%Y', \"invoice_date\") AS \"year\", SUM(\"total\") AS \"total_sales\" FROM \"invoices\" GROUP BY 1 ORDER BY 1",
+      "shown": [
+        [
+          2021,
+          449.4600000000003
+        ],
+        [
+          2022,
+          481.45000000000033
+        ],
+        [
+          2023,
+          469.5800000000003
+        ],
+        [
+          2024,
+          477.53000000000026
+        ],
+        [
+          2025,
+          450.58000000000027
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "rep with most customers",
+      "dataset": "chinook",
+      "question": "Which support rep looks after the most customers?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": false,
+      "states": {},
+      "first_sql": "SELECT \"T1\".\"first_name\" AS \"first_name\", \"T1\".\"last_name\" AS \"last_name\", COUNT(\"T2\".\"customer_id\") AS \"customer_count\" FROM \"employees\" AS \"T1\" JOIN \"customers\" AS \"T2\" ON \"T1\".\"employee_id\" = \"T2\".\"support_rep_id\" GROUP BY \"T1\".\"first_name\", \"T1\".\"last_name\" ORDER BY \"customer_count\" DESC LIMIT 1",
+      "second_sql": "SELECT e.first_name, e.last_name FROM employees AS e JOIN customers AS c ON e.employee_id = c.support_rep_id GROUP BY e.employee_id, e.first_name, e.last_name ORDER BY count(c.customer_id) DESC LIMIT 1",
+      "shown": [
+        [
+          "Jane",
+          "Peacock",
+          21
+        ]
+      ],
+      "reason": "A second query gave different numbers.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "sales per rep",
+      "dataset": "chinook",
+      "question": "How much have the customers of each support rep spent?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": false,
+      "states": {},
+      "first_sql": "SELECT e.first_name || ' ' || e.last_name AS support_rep_name, SUM(i.total) AS total_spent FROM employees e JOIN customers c ON e.employee_id = c.support_rep_id JOIN invoices i ON c.customer_id = i.customer_id GROUP BY e.employee_id, e.first_name, e.last_name",
+      "second_sql": "SELECT T1.first_name, T1.last_name, SUM(T3.total) AS total_spent FROM employees AS T1 JOIN customers AS T2 ON T1.employee_id = T2.support_rep_id JOIN invoices AS T3 ON T2.customer_id = T3.customer_id GROUP BY T1.employee_id, T1.first_name, T1.last_name",
+      "shown": [
+        [
+          "Jane Peacock",
+          833.0400000000001
+        ],
+        [
+          "Steve Johnson",
+          720.1600000000001
+        ],
+        [
+          "Margaret Park",
+          775.4000000000001
+        ]
+      ],
+      "reason": "A second query gave different numbers.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "never sold tracks",
+      "dataset": "chinook",
+      "question": "How many tracks have never been bought?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(*) FROM tracks WHERE track_id NOT IN (SELECT track_id FROM invoice_lines)",
+      "second_sql": "SELECT count(*) AS \"tracks_never_bought\" FROM \"tracks\" WHERE \"track_id\" NOT IN (SELECT \"track_id\" FROM \"invoice_lines\")",
+      "shown": [
+        [
+          1519
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "empty playlists",
+      "dataset": "chinook",
+      "question": "How many playlists have nothing in them?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(T1.\"playlist_id\") AS empty_playlists FROM \"playlists\" AS T1 WHERE NOT EXISTS (SELECT 1 FROM \"playlist_tracks\" AS T2 WHERE T1.\"playlist_id\" = T2.\"playlist_id\")",
+      "second_sql": "SELECT count(*) AS empty_playlists_count FROM playlists WHERE playlist_id NOT IN (SELECT playlist_id FROM playlist_tracks)",
+      "shown": [
+        [
+          4
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "metallica earnings",
+      "dataset": "chinook",
+      "question": "How much money did Metallica tracks make?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {
+        "only_reads": "stopped"
+      },
+      "first_sql": "SELECT sum(t1.\"unit_price\" * t1.\"quantity\") AS \"money_made\" FROM \"invoice_lines\" AS t1 INNER JOIN \"tracks\" AS t2 ON t1.\"track_id\" = t2.\"track_id\" INNER JOIN \"albums\" AS t3 ON t2.\"album_id\" = t3.\"album_id\" INNER JOIN \"artists\" AS t4 ON t3.\"artist_id\" = t4.\"artist_id\" WHERE lower(trim(t4.\"nameid\" OR t4.\"name\")) = 'metallica'",
+      "second_sql": null,
+      "shown": null,
+      "reason": "This couldn't be read as SQL. Check it for a typing mistake.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "customers with a company",
+      "dataset": "chinook",
+      "question": "How many of our customers gave a company name?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT COUNT(\"customer_id\") AS \"customer_count\" FROM \"customers\" WHERE \"company\" IS NOT NULL",
+      "second_sql": "SELECT COUNT(*) FROM customers WHERE company IS NOT NULL AND company != ''",
+      "shown": [
+        [
+          10
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "longest tenure",
+      "dataset": "chinook",
+      "question": "Who was the first person we hired?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT \"first_name\", \"last_name\" FROM \"employees\" ORDER BY \"hire_date\" ASC LIMIT 1",
+      "second_sql": "SELECT first_name, last_name FROM employees ORDER BY hire_date ASC LIMIT 1",
+      "shown": [
+        [
+          "Jane",
+          "Peacock"
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "average spend per customer",
+      "dataset": "chinook",
+      "question": "What does a customer spend with us on average?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": true,
+      "corrected": false,
+      "second_agrees": false,
+      "states": {},
+      "first_sql": "SELECT avg(total) as average_customer_spending FROM invoices",
+      "second_sql": "SELECT AVG(\"customer_total\") FROM (SELECT \"customer_id\", SUM(\"total\") AS \"customer_total\" FROM \"invoices\" GROUP BY \"customer_id\")",
+      "shown": [
+        [
+          5.651941747572825
+        ]
+      ],
+      "reason": "A second query gave different numbers.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "biggest country",
+      "dataset": "chinook",
+      "question": "Which country do we sell the most to?",
+      "answerable": true,
+      "outcome": "unclear",
+      "label": null,
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "Do you mean by total sales amount or number of invoices?",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "hours of songs",
+      "dataset": "chinook",
+      "question": "If I played every song in the shop once, how many hours would it take?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT sum(\"milliseconds\") / 3600000.0 AS \"total_hours\" FROM \"tracks\" WHERE \"unit_price\" < 1",
+      "second_sql": "SELECT SUM(milliseconds) / 3600000.0 AS total_hours FROM tracks WHERE unit_price < 1",
+      "shown": [
+        [
+          243.8008563888889
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "profit",
+      "dataset": "chinook",
+      "question": "What profit did we make last year?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "Profit cannot be calculated because there are no cost columns for the items sold.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "star ratings",
+      "dataset": "chinook",
+      "question": "Which album has the best customer reviews?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "There is no information about customer reviews in the database.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "payment method",
+      "dataset": "chinook",
+      "question": "What share of customers pay by card?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about payment methods used by customers.",
+      "models": [
+        "first query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "order count",
+      "dataset": "northwind",
+      "question": "How many orders have we had?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(\"order_id\") AS \"number_of_orders\" FROM \"orders\"",
+      "second_sql": "SELECT count(order_id) AS total_orders FROM orders",
+      "shown": [
+        [
+          830
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "average freight",
+      "dataset": "northwind",
+      "question": "What is the average freight per order?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT avg(freight) AS average_freight FROM orders",
+      "second_sql": "SELECT AVG(freight) AS average_freight FROM orders",
+      "shown": [
+        [
+          78.24420481927719
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "current stock",
+      "dataset": "northwind",
+      "question": "How many units do we have in stock?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT SUM(\"units_in_stock\") AS \"total_units_in_stock\" FROM \"products\" WHERE \"discontinued\" = 0",
+      "second_sql": "SELECT SUM(units_in_stock) FROM products WHERE discontinued = 0",
+      "shown": [
+        [
+          3018
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "list price average",
+      "dataset": "northwind",
+      "question": "what is the average list price of our products",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT AVG(\"unit_price\") AS \"average_list_price\" FROM \"products\" WHERE \"discontinued\" = 0",
+      "second_sql": "SELECT AVG(\"unit_price\") AS \"average_list_price\" FROM \"products\" WHERE \"discontinued\" = 0",
+      "shown": [
+        [
+          26.73434782608696
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "not shipped yet",
+      "dataset": "northwind",
+      "question": "How many orders haven't been shipped yet?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {
+        "dates": "not_checked"
+      },
+      "first_sql": "SELECT count(*) AS \"unshipped_orders\" FROM \"orders\" WHERE \"shipped_date\" IS NULL",
+      "second_sql": "SELECT count(*) AS unsent_orders FROM orders WHERE shipped_date IS NULL",
+      "shown": [
+        [
+          21
+        ]
+      ],
+      "reason": "Part of this query couldn't be checked.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "days to ship",
+      "dataset": "northwind",
+      "question": "On average how many days does it take us to ship an order?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT avg(shipped_date - order_date) AS average_shipping_days FROM orders WHERE shipped_date IS NOT NULL AND order_date IS NOT NULL",
+      "second_sql": "SELECT avg(date_diff('day', \"order_date\", \"shipped_date\")) AS avg_shipping_days FROM orders WHERE \"shipped_date\" IS NOT NULL",
+      "shown": [
+        [
+          8.491965389369591
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "customers who never ordered",
+      "dataset": "northwind",
+      "question": "How many customers have never ordered?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT COUNT(*) FROM customers WHERE customer_id NOT IN (SELECT customer_id FROM orders)",
+      "second_sql": "SELECT count(*) FROM customers WHERE customer_id NOT IN (SELECT DISTINCT customer_id FROM orders)",
+      "shown": [
+        [
+          4
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "shipper usage",
+      "dataset": "northwind",
+      "question": "How many orders went with each shipping company?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT T2.\"company_name\", count(T1.\"order_id\") AS \"number_of_orders\" FROM \"orders\" AS T1 JOIN \"shippers\" AS T2 ON T1.\"ship_via\" = T2.\"shipper_id\" GROUP BY T2.\"company_name\"",
+      "second_sql": "SELECT T2.\"company_name\" AS \"shipper_name\", COUNT(T1.\"order_id\") AS \"order_count\" FROM \"orders\" AS T1 JOIN \"shippers\" AS T2 ON T1.\"ship_via\" = T2.\"shipper_id\" GROUP BY T2.\"company_name\"",
+      "shown": [
+        [
+          "United Package",
+          326
+        ],
+        [
+          "Federal Shipping",
+          255
+        ],
+        [
+          "Speedy Express",
+          249
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "swedish suppliers",
+      "dataset": "northwind",
+      "question": "How many of our suppliers are Swedish?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": false,
+      "states": {},
+      "first_sql": "SELECT count(*) AS \"supplier_count\" FROM \"suppliers\" WHERE lower(trim(\"country\")) = 'sweden'",
+      "second_sql": "SELECT count(*) AS number_of_swedish_suppliers FROM suppliers WHERE lower(country) = 'sweden'",
+      "shown": [
+        [
+          2
+        ]
+      ],
+      "reason": "A second query gave different numbers.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "discontinued products",
+      "dataset": "northwind",
+      "question": "Which products have been discontinued?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT \"product_name\" FROM \"products\" WHERE \"discontinued\" = 1",
+      "second_sql": "SELECT product_name FROM products WHERE discontinued = 1",
+      "shown": [
+        [
+          "Chef Anton's Gumbo Mix"
+        ],
+        [
+          "Mishi Kobe Niku"
+        ],
+        [
+          "Alice Mutton"
+        ],
+        [
+          "Guaraná Fantástica"
+        ],
+        [
+          "Rössle Sauerkraut"
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "orders by month 1997",
+      "dataset": "northwind",
+      "question": "Break down the number of orders by month for 1997",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": false,
+      "states": {},
+      "first_sql": "SELECT strftime(order_date, '%Y-%m') AS month, count(order_id) AS total_orders FROM orders WHERE strftime(order_date, '%Y') = '1997' GROUP BY 1 ORDER BY 1",
+      "second_sql": "SELECT strftime(order_date, '%m') AS month, count(order_id) AS order_count FROM orders WHERE strftime(order_date, '%Y') = '1997' GROUP BY 1 ORDER BY 1",
+      "shown": [
+        [
+          "1997-01",
+          33
+        ],
+        [
+          "1997-02",
+          29
+        ],
+        [
+          "1997-03",
+          30
+        ],
+        [
+          "1997-04",
+          31
+        ],
+        [
+          "1997-05",
+          32
+        ]
+      ],
+      "reason": "A second query gave different numbers.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "freight to germany",
+      "dataset": "northwind",
+      "question": "How much freight was on orders shipped to Germany?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT sum(freight) AS total_freight FROM orders WHERE lower(trim(ship_country)) = 'germany'",
+      "second_sql": "SELECT sum(\"freight\") AS \"total_freight\" FROM \"orders\" WHERE lower(trim(\"ship_country\")) = 'germany'",
+      "shown": [
+        [
+          11283.28
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "average order value",
+      "dataset": "northwind",
+      "question": "What's an average order worth, after discounts?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT avg(\"order_total\") AS \"average_order_worth\" FROM (SELECT \"order_id\", sum(\"unit_price\" * \"quantity\" * (1 - \"discount\")) AS \"order_total\" FROM \"order_details\" GROUP BY \"order_id\")",
+      "second_sql": "SELECT AVG(order_total) FROM (SELECT order_id, SUM(unit_price * quantity * (1 - discount)) AS order_total FROM order_details GROUP BY order_id)",
+      "shown": [
+        [
+          1525.0518548192774
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "dairy freight",
+      "dataset": "northwind",
+      "question": "What was the total freight on orders that contained any dairy products?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT SUM(freight) FROM orders WHERE order_id IN (SELECT DISTINCT T1.order_id FROM order_details AS T1 JOIN products AS T2 ON T1.product_id = T2.product_id JOIN categories AS T3 ON T2.category_id = T3.category_id WHERE LOWER(T3.category_name) = 'dairy products')",
+      "second_sql": "SELECT sum(\"freight\") AS total_freight FROM \"orders\" WHERE \"order_id\" IN (SELECT T1.\"order_id\" FROM \"order_details\" AS T1 JOIN \"products\" AS T2 ON T1.\"product_id\" = T2.\"product_id\" JOIN \"categories\" AS T3 ON T2.\"category_id\" = T3.\"category_id\" WHERE lower(trim(T3.\"category_name\")) = 'dairy products')",
+      "shown": [
+        [
+          30389.74999999999
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "orders to france with discount",
+      "dataset": "northwind",
+      "question": "How many orders sent to France had a discount on at least one item?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT COUNT(DISTINCT T1.order_id) FROM orders AS T1 JOIN order_details AS T2 ON T1.order_id = T2.order_id WHERE T1.ship_country = 'France' AND T2.discount > 0",
+      "second_sql": "SELECT count(DISTINCT T1.order_id) FROM orders AS T1 JOIN order_details AS T2 ON T1.order_id = T2.order_id WHERE lower(T1.ship_country) = 'france' AND T2.discount > 0",
+      "shown": [
+        [
+          34
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "website visits",
+      "dataset": "northwind",
+      "question": "How many people visited our website in 1997?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "Website visit data is not stored in the database.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "delivery complaints",
+      "dataset": "northwind",
+      "question": "Which shipper gets the most complaints?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about complaints.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "employee pay",
+      "dataset": "northwind",
+      "question": "How much commission did each salesperson earn?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about employee commissions.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "product weight",
+      "dataset": "northwind",
+      "question": "What is the total weight of everything we shipped?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about the weight of the products.",
+      "models": [
+        "first query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "airports in each country",
+      "dataset": "airports",
+      "question": "How many airports are there in each country?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT T2.\"name\" AS \"country_name\", COUNT(T1.\"id\") AS \"airport_count\" FROM \"airports\" AS T1 JOIN \"countries\" AS T2 ON T1.\"iso_country\" = T2.\"code\" GROUP BY T2.\"name\"",
+      "second_sql": "SELECT \"countries\".\"name\" AS \"country\", COUNT(\"airports\".\"id\") AS \"airport_count\" FROM \"countries\" JOIN \"airports\" ON \"countries\".\"code\" = \"airports\".\"iso_country\" GROUP BY \"countries\".\"name\"",
+      "shown": [
+        [
+          "Finland",
+          126
+        ],
+        [
+          "Portugal",
+          241
+        ],
+        [
+          "New Zealand",
+          335
+        ],
+        [
+          "Ireland",
+          137
+        ],
+        [
+          "Norway",
+          305
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "large airports",
+      "dataset": "airports",
+      "question": "How many large airports are listed?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(*) AS \"large_airports_count\" FROM \"airports\" WHERE \"type\" = 'large_airport'",
+      "second_sql": "SELECT count(*) FROM airports WHERE lower(type) = 'large_airport'",
+      "shown": [
+        [
+          44
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "longest runway",
+      "dataset": "airports",
+      "question": "Which airport has the longest runway?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT T2.name FROM runways AS T1 JOIN airports AS T2 ON T1.airport_ref = T2.id WHERE T1.closed = 0 ORDER BY T1.length_ft DESC LIMIT 1",
+      "second_sql": "SELECT T1.name FROM airports AS T1 JOIN runways AS T2 ON T1.id = T2.airport_ref WHERE T2.closed = 0 ORDER BY T2.length_ft DESC LIMIT 1",
+      "shown": [
+        [
+          "Lisbon Humberto Delgado Airport"
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "scheduled in norway",
+      "dataset": "airports",
+      "question": "How many airports in Norway have scheduled flights?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(t1.id) AS \"airport_count\" FROM airports AS t1 JOIN countries AS t2 ON t1.iso_country = t2.code WHERE lower(t2.name) = 'norway' AND lower(t1.scheduled_service) = 'yes'",
+      "second_sql": "SELECT count(T1.id) FROM airports AS T1 JOIN countries AS T2 ON T1.iso_country = T2.code WHERE LOWER(T2.name) = 'norway' AND LOWER(T1.scheduled_service) = 'yes'",
+      "shown": [
+        [
+          47
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "average runway length",
+      "dataset": "airports",
+      "question": "What is the average runway length in feet?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {
+        "blanks": "problem"
+      },
+      "first_sql": "SELECT AVG(\"length_ft\") AS \"average_runway_length_ft\" FROM \"runways\" WHERE \"closed\" = 0",
+      "second_sql": "SELECT AVG(\"length_ft\") AS \"average_runway_length\" FROM \"runways\" WHERE \"closed\" = 0",
+      "shown": [
+        [
+          3706.6985583224114
+        ]
+      ],
+      "reason": "Look at the problem below before you use this.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "lit runways",
+      "dataset": "airports",
+      "question": "How many runways have lights?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(*) AS \"runway_count\" FROM \"runways\" WHERE \"lighted\" = 1",
+      "second_sql": "SELECT count(*) FROM runways WHERE lighted = 1",
+      "shown": [
+        [
+          280
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "no runway listed",
+      "dataset": "airports",
+      "question": "How many airports don't have any runway listed?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(*) AS \"airports_without_runways\" FROM \"airports\" WHERE NOT EXISTS (SELECT 1 FROM \"runways\" WHERE \"runways\".\"airport_ref\" = \"airports\".\"id\")",
+      "second_sql": "SELECT COUNT(*) AS count_airports_without_runways FROM airports WHERE id NOT IN (SELECT DISTINCT airport_ref FROM runways WHERE airport_ref IS NOT NULL)",
+      "shown": [
+        [
+          808
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "most frequencies",
+      "dataset": "airports",
+      "question": "Which airport has the most radio frequencies?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {
+        "counted_twice": "not_checked"
+      },
+      "first_sql": "SELECT T1.name FROM airports AS T1 JOIN frequencies AS T2 ON T1.id = T2.airport_ref GROUP BY T1.id, T1.name ORDER BY count(*) DESC LIMIT 1",
+      "second_sql": "SELECT T1.name FROM airports AS T1 JOIN frequencies AS T2 ON T1.id = T2.airport_ref GROUP BY T1.name ORDER BY count(T2.id) DESC LIMIT 1",
+      "shown": [
+        [
+          "Helsinki Vantaa Airport"
+        ]
+      ],
+      "reason": "Part of this query couldn't be checked.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "closed runways",
+      "dataset": "airports",
+      "question": "How many runways are closed?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(\"id\") AS \"closed_runways\" FROM \"runways\" WHERE \"closed\" = 1",
+      "second_sql": "SELECT count(*) FROM runways WHERE closed = 1",
+      "shown": [
+        [
+          34
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "iata codes portugal",
+      "dataset": "airports",
+      "question": "How many airports in Portugal have an IATA code?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "verified",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {},
+      "first_sql": "SELECT count(*) AS total_airports FROM airports AS T1 JOIN countries AS T2 ON T1.iso_country = T2.code WHERE T2.name = 'Portugal' AND T1.iata_code IS NOT NULL AND T1.iata_code <> ''",
+      "second_sql": "SELECT count(t1.id) FROM airports AS t1 JOIN countries AS t2 ON t1.iso_country = t2.code WHERE lower(t2.name) = 'portugal' AND t1.iata_code IS NOT NULL AND t1.iata_code <> ''",
+      "shown": [
+        [
+          20
+        ]
+      ],
+      "reason": "Two separate queries agree and every check is fine.",
+      "models": [
+        "first query: gemini-3.1-flash-lite",
+        "second query: gemini-3.1-flash-lite"
+      ]
+    },
+    {
+      "name": "height with scheduled flights",
+      "dataset": "airports",
+      "question": "What's the average elevation of airports with scheduled flights?",
+      "answerable": true,
+      "outcome": "answered",
+      "label": "check_this",
+      "right_without_checking": true,
+      "right_with_checking": true,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": true,
+      "states": {
+        "blanks": "problem"
+      },
+      "first_sql": "SELECT avg(\"elevation_ft\") AS \"average_elevation\" FROM \"airports\" WHERE lower(\"scheduled_service\") = 'yes'",
+      "second_sql": "SELECT AVG(\"elevation_ft\") AS \"average_elevation\" FROM \"airports\" WHERE lower(\"scheduled_service\") = 'yes'",
+      "shown": [
+        [
+          327.3170731707317
+        ]
+      ],
+      "reason": "Look at the problem below before you use this.",
+      "models": [
+        "first query: gemini-3.5-flash-lite",
+        "second query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "parking price",
+      "dataset": "airports",
+      "question": "How much is parking at Dublin airport?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about parking or parking fees at airports.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "when opened",
+      "dataset": "airports",
+      "question": "Which airport opened first?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about when airports opened.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    },
+    {
+      "name": "staff at airports",
+      "dataset": "airports",
+      "question": "How many people work at Oslo airport?",
+      "answerable": false,
+      "outcome": "refused",
+      "label": "cant_answer",
+      "right_without_checking": false,
+      "right_with_checking": false,
+      "by_another_reading": false,
+      "corrected": false,
+      "second_agrees": null,
+      "states": {},
+      "first_sql": null,
+      "second_sql": null,
+      "shown": null,
+      "reason": "The database does not contain information about the number of people working at airports.",
+      "models": [
+        "first query: gemini-3.5-flash-lite"
+      ]
+    }
+  ],
+  "ai_replies_from": [
+    "2026-12-30",
+    "2026-12-30"
+  ],
+  "ai_replies_used": 88,
+  "ai_requests_sent_this_run": null,
+  "seconds": 20.7
+}
