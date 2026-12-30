@@ -1,0 +1,35 @@
+[project]
+name = "queryproof"
+version = "0.1.0"
+description = "Answers questions about a dataset and says how far to trust the number."
+requires-python = ">=3.13"
+dependencies = [
+    "duckdb>=2.0.1",
+    "fastapi>=0.170.6",
+    "uvicorn>=0.58.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]

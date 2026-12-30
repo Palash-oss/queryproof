@@ -1,0 +1,288 @@
+/* Colours, type and spacing come from docs/DESIGN.md. */
+:root {
+  color-scheme: light;
+  --ledger: #dbe6dd;
+  --sheet: #fafcf8;
+  --wash: #edf3ec;
+  --edge: #a9bfb0;
+  --rule: #c6d6cb;
+  --rule-on-ledger: #b5c8ba;
+  --margin: #dc8f85;
+  --ink: #13213a;
+  --soft-ink: #4a596d;
+  --red-pencil: #b3261b;
+  --tick-green: #0c5c45;
+  --amber: #7a4700;
+  --pen-blue: #1a3f97;
+  --pen-blue-dark: #122e72;
+  --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, Consolas, monospace;
+  --page-gutter: clamp(16px, 4vw, 56px);
+
+  /* Where the double margin line sits on the sheet, and where writing starts. */
+  --margin-line: 62px;
+  --writing-start: 96px;
+  --writing-end: 34px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --margin-line: 40px;
+    --writing-start: 58px;
+    --writing-end: 16px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ledger);
+  color: var(--ink);
+  font: 400 17px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+pre {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pen-blue);
+  outline-offset: 2px;
+}
+
+/* Header */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 26px;
+  padding: 16px var(--page-gutter);
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.025em;
+}
+
+.top a {
+  display: block;
+  padding: 8px 12px;
+  color: var(--soft-ink);
+  text-decoration: none;
+}
+
+.top a:hover {
+  color: var(--ink);
+}
+
+.top a[aria-current='page'] {
+  box-shadow: inset 0 -3px var(--ink);
+  color: var(--ink);
+  font-weight: 660;
+}
+
+.dataset {
+  margin-left: auto;
+  color: var(--soft-ink);
+}
+
+/* Ask page: the question on the left, the working paper on the right */
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(260px, 330px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(24px, 3.4vw, 52px);
+  max-width: 1480px;
+  margin: auto;
+  padding: clamp(14px, 2.4vw, 34px) var(--page-gutter) 90px;
+}
+
+@media (max-width: 980px) {
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+h1 {
+  margin-bottom: 18px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.questions li {
+  border-block: 1px solid var(--rule-on-ledger);
+}
+
+.questions button {
+  width: 100%;
+  padding: 12px 2px;
+  color: var(--pen-blue);
+  font-weight: 600;
+}
+
+.questions button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Working paper, with two more sheets showing underneath */
+
+.sheet {
+  position: relative;
+  min-width: 0;
+  margin: 0 10px 10px 0;
+  border: 1px solid var(--edge);
+  background: var(--sheet);
+  box-shadow:
+    5px 5px 0 -1px var(--sheet),
+    5px 5px 0 0 var(--edge),
+    10px 10px 0 -1px var(--sheet),
+    10px 10px 0 0 var(--edge);
+}
+
+.sheet::before {
+  position: absolute;
+  inset: 0 auto 0 var(--margin-line);
+  width: 4px;
+  border-inline: 1px solid var(--margin);
+  content: '';
+  pointer-events: none;
+}
+
+.sheet-body {
+  padding: 30px var(--writing-end) 28px var(--writing-start);
+}
+
+.asked {
+  color: var(--soft-ink);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.status {
+  margin: 8px 0;
+  font-size: 26px;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+}
+
+.figure {
+  container-type: inline-size;
+  margin: 4px 0 6px;
+}
+
+/* 104px at most, and never wider than the sheet: a digit is about 0.6em wide. */
+.figure p {
+  font-size: min(clamp(46px, 7.4vw, 104px), 100cqi / (var(--characters) * 0.6));
+  font-weight: 720;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.verdict strong {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.verified strong,
+.checks_passed strong {
+  color: var(--tick-green);
+}
+
+.check_this strong {
+  color: var(--amber);
+}
+
+.cant_answer strong {
+  color: var(--red-pencil);
+}
+
+.button {
+  margin-top: 18px;
+  padding: 11px 20px;
+  border-radius: 4px;
+  background: var(--pen-blue);
+  color: #fff;
+  font-weight: 620;
+}
+
+.button:hover {
+  background: var(--pen-blue-dark);
+}
+
+.sql {
+  border-top: 1px solid var(--rule);
+}
+
+.sql summary {
+  padding: 15px var(--writing-end) 15px var(--writing-start);
+  color: var(--pen-blue);
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.sql summary:focus-visible {
+  outline-offset: -3px;
+}
+
+.sql .sheet-body {
+  padding-top: 6px;
+}
+
+.sql h3 {
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+
+.sql pre {
+  padding: 14px 16px;
+  background: var(--wash);
+  font: 400 14.5px/1.65 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sql code {
+  font: inherit;
+}
