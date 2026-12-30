@@ -189,6 +189,14 @@ def test_a_query_that_fails_is_tried_once_more_with_the_error(sample: Dataset) -
     assert done.label == "verified"
 
 
+def test_sql_with_a_typing_mistake_is_tried_once_more(sample: Dataset) -> None:
+    ai = FakeAi("SELECT SUM(total FROM orders WHERE", GOOD, second=ALSO_GOOD)
+    _, done = run(sample, ASKED, ai)
+
+    assert "couldn't be read" in ai.failures[0].error
+    assert done.label == "verified"
+
+
 def test_failing_twice_cannot_be_answered(sample: Dataset) -> None:
     ai = FakeAi("SELECT nope FROM orders", "SELECT nope2 FROM orders", second=GOOD)
     _, done = run(sample, ASKED, ai)

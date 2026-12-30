@@ -222,8 +222,8 @@ Every read is filtered by session. An unknown id and someone else's id give the 
 
 This is the proof, so it matters more than any feature.
 
-1. **100 questions** over 3 public datasets. Palash works out and checks each answer by hand. About 20 can't be answered from the data.
-2. **60 planted mistakes and 60 correct queries**, spread across all checks. Someone else should write at least 20 of them.
+1. **100 questions** over 3 public datasets. The goal is answers checked by hand. In the current set an AI agent worked them out from the files. About 20 can't be answered from the data.
+2. **60 planted mistakes and 60 correct queries**, spread across all checks. Someone else should write at least 20 of them. In the current set, an AI agent that hadn't read the Checker wrote all of them.
 3. Split it: tune on half, and publish only the other half.
 4. Publish: mistakes caught, false alarms, correct refusals, accuracy with and without checking, and every miss.
 

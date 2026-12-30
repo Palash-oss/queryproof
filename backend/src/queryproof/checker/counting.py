@@ -298,6 +298,7 @@ def _rows_counted(
         return []
     first = next(iter(block.sources))
     if not block.joins:
+        owners.append(_Owner(block, first, conditions))
         return _rows_of_nested_query(database, block, block.sources[first], owners)
 
     counts = count_rows(database, block, conditions)
@@ -416,6 +417,22 @@ def _repeated_inside(
 
 
 # Left out
+
+
+def rows_used(database: Database, reading: Reading) -> dict[str, int]:
+    """For each table whose values are added up, how many of its rows the query uses."""
+    places: dict[tuple[int, str], _Owner] = {}
+    for block in reading.blocks:
+        for aggregate in aggregates_in(block):
+            owners: list[_Owner] = []
+            _counted_twice(database, aggregate, owners)
+            places.update({(id(owner.block), owner.alias): owner for owner in owners})
+    used: dict[str, int] = {}
+    for owner in places.values():
+        if owner.table:
+            different = count_rows(database, owner.block).different[owner.alias]
+            used[owner.table] = used.get(owner.table, 0) + different
+    return used
 
 
 def _left_out(database: Database, owner: _Owner) -> list[Observation]:

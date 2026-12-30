@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Only reads data
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] The three-order example gives 2,500 before and 1,800 after correction
 - [ ] Order totals grouped by item category are explained and never corrected

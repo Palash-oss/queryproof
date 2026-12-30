@@ -121,6 +121,7 @@ def read(database: Database, tree: exp.Expr) -> Reading:
     qualified = qualified_copy(database, tree)
     simple = qualified.copy()
     _put_with_parts_in_place(simple)
+    _write_if_as_case(simple)
     simple = merge_subqueries(simple)
     _spell_out_group_by_all(simple)
     if sum(1 for _ in simple.walk()) > MOST_PARTS:
@@ -269,6 +270,15 @@ def _put_with_parts_in_place(tree: exp.Expr) -> None:
             node.replace(nested)
     for with_clause in list(tree.find_all(exp.With)):
         with_clause.pop()
+
+
+def _write_if_as_case(tree: exp.Expr) -> None:
+    """Turn `IF(x, a, b)` into `CASE WHEN x THEN a ELSE b END`, so checks meet one form only."""
+    for test in list(tree.find_all(exp.If)):
+        if not isinstance(test.parent, exp.Case):
+            otherwise = test.args.get("false")
+            branch = exp.If(this=test.this, true=test.args["true"])
+            test.replace(exp.Case(ifs=[branch], default=otherwise))
 
 
 def _spell_out_group_by_all(tree: exp.Expr) -> None:

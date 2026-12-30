@@ -4,7 +4,7 @@
 
 **Blocked by:** 04: The working paper
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Handles quoted commas, blank cells, ₹ and comma-grouped numbers, duplicate headers and non-English text
 - [ ] Two files can be joined, and a double count between them is caught

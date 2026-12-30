@@ -6,6 +6,8 @@ export interface BenchmarkRun {
   created_at: string | null
   commit: string | null
   model: string | null
+  /** Who wrote the cases, so nobody takes them for hand-checked ones. */
+  written_by: string | null
   scores: Score[]
   misses: Miss[]
 }
@@ -44,12 +46,19 @@ export function readBenchmark(body: unknown): BenchmarkRun | null {
     const of = part.total
     if (typeof n === 'number' && typeof of === 'number') scores.push({ words, got: n, of })
   }
+  const checked = body.with_checking
+  if (isRecord(checked)) {
+    const { right_verified: right, wrong_verified: wrong } = checked
+    if (typeof right === 'number' && typeof wrong === 'number')
+      scores.push({ words: 'Verified answers that were wrong', got: wrong, of: right + wrong })
+  }
   if (scores.length === 0) return null
   const misses = Array.isArray(body.misses) ? body.misses.filter(isRecord) : []
   return {
     created_at: text(body.created_at),
     commit: text(body.commit),
     model: text(body.model),
+    written_by: text(body.written_by),
     scores,
     misses: misses.map((miss) => ({
       name: text(miss.name) ?? text(miss.question) ?? 'Unnamed',

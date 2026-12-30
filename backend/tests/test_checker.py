@@ -461,6 +461,115 @@ def test_blank_rows_are_shown(look: Look, shop: Dataset) -> None:
     assert [row[0] for row in evidence(shop, blanks).rows] == [2]
 
 
+RUNWAYS = """
+CREATE TABLE runways (id INTEGER, airport_id INTEGER, length INTEGER, width INTEGER);
+INSERT INTO runways VALUES (1, 1, 100, 10), (2, 1, NULL, 10), (3, 2, 300, NULL), (4, 2, NULL, 20);
+CREATE TABLE depths (id INTEGER, metres INTEGER);
+INSERT INTO depths VALUES (1, -50), (2, NULL), (3, -20);
+CREATE TABLE airports (id INTEGER); INSERT INTO airports VALUES (1), (2), (3);
+"""
+
+
+@pytest.fixture(scope="module")
+def runways(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Dataset]:
+    dataset = make(tmp_path_factory.mktemp("checker"), "runways", RUNWAYS)
+    with engine.connect(dataset):
+        yield dataset
+
+
+TWO = "2 runways have no length and were counted as"
+
+
+@pytest.mark.parametrize(
+    ("sql", "state", "finding"),
+    [
+        *(
+            (f"SELECT AVG({value}) FROM runways", "problem", f"{TWO} 0, which lowers the average.")
+            for value in (
+                "COALESCE(length, 0)",
+                "IFNULL(length, 0)",
+                "COALESCE(length, 0) * 2",
+                "CASE WHEN length IS NULL THEN 0 ELSE length END",
+                "CASE WHEN length IS NOT NULL THEN length ELSE 0 END",
+                "IF(length IS NULL, 0, length)",
+            )
+        ),
+        (
+            "SELECT AVG(COALESCE(length, 900)) FROM runways",
+            "problem",
+            f"{TWO} 900, which raises the average.",
+        ),
+        (
+            "SELECT AVG(COALESCE(length, 200)) FROM runways",
+            "fine",
+            f"{TWO} 200, which doesn't change the average.",
+        ),
+        # Lower for one airport and higher for the other.
+        (
+            "SELECT airport_id, AVG(COALESCE(length, 200)) FROM runways GROUP BY 1",
+            "problem",
+            f"{TWO} 200, which changes the average.",
+        ),
+        (
+            "SELECT AVG(COALESCE(metres, 0)) FROM depths",
+            "problem",
+            "1 depth has no metres and was counted as 0, which raises the average.",
+        ),
+        (
+            "SELECT MIN(COALESCE(length, 0)) FROM runways",
+            "problem",
+            f"{TWO} 0, which lowers the lowest value.",
+        ),
+        (
+            "SELECT MIN(COALESCE(metres, 0)) FROM depths",
+            "fine",
+            "1 depth has no metres and was counted as 0, which doesn't change the lowest value.",
+        ),
+        (
+            "SELECT MAX(COALESCE(metres, 0)) FROM depths",
+            "problem",
+            "1 depth has no metres and was counted as 0, which raises the highest value.",
+        ),
+        (
+            "SELECT SUM(COALESCE(length, 0)) FROM runways",
+            "fine",
+            f"{TWO} 0, which doesn't change the total.",
+        ),
+        (
+            "SELECT SUM(COALESCE(length, 100)) FROM runways",
+            "problem",
+            f"{TWO} 100, which raises the total.",
+        ),
+        ("SELECT AVG(v) FROM (SELECT COALESCE(length, 0) AS v FROM runways)", "problem", None),
+        # No blanks among the rows used, or another column takes its place.
+        ("SELECT AVG(COALESCE(length, 0)) FROM runways WHERE id = 1", "fine", None),
+        ("SELECT AVG(COALESCE(length, width)) FROM runways", "fine", None),
+        # The share of runways that have a length.
+        ("SELECT AVG(CASE WHEN length IS NULL THEN 0 ELSE 1 END) FROM runways", None, None),
+        # Airport 3 has no runways. That isn't a blank in the data.
+        (
+            "SELECT AVG(COALESCE(n, 0)) FROM airports a LEFT JOIN"
+            " (SELECT airport_id, COUNT(*) AS n FROM runways GROUP BY 1) r ON r.airport_id = a.id",
+            "fine",
+            None,
+        ),
+    ],
+)
+def test_blanks_counted_as_a_fixed_value(
+    runways: Dataset, sql: str, state: str | None, finding: str | None
+) -> None:
+    inspection = inspect(runways, sql, [])
+    assert states(inspection).get("blanks") == state, inspection.checks
+    if finding:
+        assert check(inspection, "blanks").finding == finding
+
+
+def test_rows_counted_as_zero_are_shown(runways: Dataset) -> None:
+    blanks = check(inspect(runways, "SELECT AVG(COALESCE(length, 0)) FROM runways", []), "blanks")
+    assert blanks.counts == {"blank": 2}
+    assert [row[0] for row in evidence(runways, blanks).rows] == [2, 4]
+
+
 # Dates
 
 
@@ -504,6 +613,11 @@ def test_blank_rows_are_shown(look: Look, shop: Dataset) -> None:
         ("month(order_date) = 9", "problem"),
         ("(status = 'delivered' OR order_date > '2026-09-01')", "not_checked"),
         ("order_date > '2026-02-01' AND order_date < '2026-01-01'", "not_checked"),
+        # Asking for blank dates doesn't ask about a period.
+        ("order_date IS NULL", None),
+        ("(order_date IS NULL OR status = 'cancelled')", None),
+        ("(order_date IS NULL OR order_date < '2026-02-01')", "fine"),
+        ("(order_date IS NULL OR order_date > '2026-09-01')", "problem"),
         ("total > 5", None),
         ("status = 'delivered'", None),
     ],
@@ -842,6 +956,58 @@ def test_corrections(look: Look, sql: str, expected: str | None) -> None:
         kept = [line.text for line in inspection.correction.diff if line.kind != "added"]
         added = [line.text for line in inspection.correction.diff if line.kind != "removed"]
         assert "\n".join(kept) == sql and "\n".join(added) == expected
+
+
+REMOVED = "Nothing in the query uses {}, so the join to it was removed."
+
+
+@pytest.mark.parametrize(
+    ("sql", "explanation"),
+    [
+        (
+            f"SELECT SUM(o.total) {JOIN_ITEMS}",
+            REMOVED.format("order_items") + " This also brings back 2 orders that have no"
+            " order_items. If you left them out on purpose, keep your own query.",
+        ),
+        # A filter on another table: only order 3 is in this city, so only it comes back.
+        (
+            f"SELECT SUM(o.total) {JOIN_ITEMS} JOIN customers c ON c.id = o.customer_id"
+            " WHERE c.city IN ('Mumbai', 'mumbai') AND o.id < 7",
+            REMOVED.format("order_items") + " This also brings back 1 order that has no"
+            " order_items. If you left it out on purpose, keep your own query.",
+        ),
+        # Nothing was dropped, so there's nothing to warn about.
+        (f"SELECT SUM(o.total) {JOIN_ITEMS} WHERE o.id < 3", REMOVED.format("order_items")),
+        (
+            "SELECT SUM(o.total) FROM orders o LEFT JOIN order_items i ON i.order_id = o.id",
+            REMOVED.format("order_items"),
+        ),
+    ],
+)
+def test_a_correction_says_which_rows_come_back(look: Look, sql: str, explanation: str) -> None:
+    inspection = look(sql)
+    assert inspection.correction
+    assert inspection.correction.explanation == explanation
+
+
+def test_rows_that_the_definition_keeps_out_do_not_come_back(tmp_path: Path) -> None:
+    """Orders 3 and 4 were never paid. Order 3 is cancelled, so only order 4 comes back."""
+    dataset = make(
+        tmp_path,
+        "unpaid",
+        "CREATE TABLE orders (id INTEGER, status TEXT, total DOUBLE);"
+        "INSERT INTO orders VALUES (1, 'delivered', 5), (2, 'cancelled', 6),"
+        " (3, 'cancelled', 7), (4, 'delivered', 8);"
+        "CREATE TABLE payments (order_id INTEGER); INSERT INTO payments VALUES (1), (1), (2);",
+    )
+    sql = "SELECT SUM(o.total) FROM orders o JOIN payments y ON y.order_id = o.id"
+    fixed = inspect(dataset, sql, [SALES]).correction
+    assert fixed and fixed.inspection.result and fixed.inspection.result.rows == [[13.0]]
+    assert fixed.explanation == (
+        REMOVED.format("payments") + " Your definition of “sales” was added: only rows where"
+        " status isn't “cancelled”. This also brings back 1 order that has no payments."
+        " If you left it out on purpose, keep your own query."
+    )
 
 
 def test_a_correction_may_leave_other_problems(look: Look) -> None:

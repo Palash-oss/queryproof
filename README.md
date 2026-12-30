@@ -29,6 +29,20 @@ In the built-in sample shop, a normal-looking query says sales were ₹19,40,358
 - A join on the wrong column, when the counts still look right.
 - Queries it doesn't understand, such as most window functions. It says "Check this" instead of guessing.
 
+## How well it works
+
+On public data it hadn't seen before, the first run of the [benchmark](backend/benchmark/README.md) gave:
+
+| Test | Result |
+|---|---|
+| Wrong queries caught | 25 of 30 |
+| Correct queries wrongly flagged | 3 of 30 |
+| Unanswerable questions refused | 10 of 10 |
+| Questions answered right | 38 of 40 |
+| Wrong answers marked Verified | 0 |
+
+Know its limits. An AI agent wrote the cases, without reading the checks, and nobody has confirmed them by hand. On these questions Gemini was right just as often without checking, so this doesn't show that checking makes its answers more accurate. Some of the bugs it found have since been fixed. These scores are from before those fixes. The site's Test it page lists every miss.
+
 ## Run it
 
 You need [Node 24](https://nodejs.org) and [uv](https://docs.astral.sh/uv/).

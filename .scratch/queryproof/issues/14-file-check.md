@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Use my own CSV
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Every finding in the spec has a test that triggers it and one that doesn't
 - [ ] The two practice files give exactly the findings in their answer key

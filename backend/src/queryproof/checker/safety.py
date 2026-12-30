@@ -16,6 +16,8 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
+# How the finding starts when the SQL has a typing mistake, rather than being refused.
+UNREADABLE = "This couldn't be read as"
 LONGEST_QUERY = 20_000
 
 ROW_FUNCTIONS = {"unnest", "explode", "generate_series", "range"}
@@ -147,8 +149,8 @@ def _parse_one_statement(text: str) -> exp.Expr:
     except (SqlglotError, RecursionError) as error:
         first_word = text.split(None, 1)[0].upper()
         if first_word in ("SELECT", "WITH", "FROM", "VALUES", "("):
-            raise Stopped("This couldn't be read as SQL. Check it for a typing mistake.") from error
-        raise Stopped("This couldn't be read as a query. Start with SELECT or WITH.") from error
+            raise Stopped(f"{UNREADABLE} SQL. Check it for a typing mistake.") from error
+        raise Stopped(f"{UNREADABLE} a query. Start with SELECT or WITH.") from error
     statements = [s for s in statements if not isinstance(s, exp.Semicolon)]
     if not statements:
         raise Stopped("There is no query here.")

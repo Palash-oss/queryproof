@@ -525,6 +525,10 @@
   letter-spacing: -0.045em;
 }
 
+.misses-title {
+  margin: 28px 0 10px;
+}
+
 .misses {
   margin-top: 10px;
 }

@@ -4,7 +4,7 @@
 
 **Blocked by:** 08: Second query and trust label
 
-**Status:** ready-for-agent
+**Status:** built and run on 2026-12-30. An agent wrote every case, so the hand-checked and written-by-someone-else criteria are not met.
 
 - [ ] 100 questions with answers checked by hand, about 20 not answerable
 - [ ] 60 planted mistakes and 60 correct queries, at least 20 written by someone else

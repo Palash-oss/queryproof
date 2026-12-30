@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Catch double counts and left-out rows
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Matches the prototype at 390px and 1440px
 - [ ] “Show these rows” opens the rows responsible, inside the paper under that problem

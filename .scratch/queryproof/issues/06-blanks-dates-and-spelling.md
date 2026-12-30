@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Use my own CSV
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Each check has fine, problem and not-checked tests
 - [ ] Spelling is checked in filters and in groups

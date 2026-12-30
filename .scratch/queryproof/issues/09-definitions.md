@@ -4,7 +4,7 @@
 
 **Blocked by:** 08: Second query and trust label
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Definitions can be added, switched off and deleted
 - [ ] The sample shop starts with one for sales, and turning it off changes the matching check

@@ -4,7 +4,7 @@
 
 **Blocked by:** 08: Second query and trust label
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] The working paper shows progress before the AI replies
 - [ ] Losing the connection midway ends in a clear state

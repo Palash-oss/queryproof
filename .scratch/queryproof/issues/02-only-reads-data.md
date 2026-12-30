@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Sample answer from end to end
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Exactly one read statement is allowed, using a real SQL parser
 - [ ] Delete, drop, copy, attach, install, settings changes and a hidden second statement are all stopped

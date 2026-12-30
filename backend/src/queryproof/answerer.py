@@ -26,6 +26,7 @@ from queryproof.ai import (
     strip_code_fence,
 )
 from queryproof.answers import Answer, Kind, SecondQuery, WrittenBy
+from queryproof.checker.safety import UNREADABLE
 from queryproof.errors import AiNotConnected
 from queryproof.menus import MenuChoice
 from queryproof.models import (
@@ -163,12 +164,12 @@ def answer(
                 return
             sql = reply.sql
 
-    # 2. Check it. If it didn't run, the AI gets one more try with the database's error.
+    # 2. Check it. If it didn't run, the AI gets one more try, told what went wrong.
     yield Event("query", Query(sql=sql))
     yield _reading("Checking the query")
     first = inspect(sql)
     yield _checks(first)
-    if first.error and writer:
+    if writer and (first.error or _unreadable(first)):
         yield _reading("That query didn't run. Trying once more")
         try:
             reply, model = writer.first(failed=first)
@@ -246,8 +247,17 @@ class _AiWriter:
         return written.reply.sql if isinstance(written.reply, WrittenQuery) else None
 
     def _failed(self, inspection: Inspection) -> FailedQuery:
-        error = scrub_error(inspection.error or "", self._tables, inspection.sql)
+        # Unreadable SQL never ran, so its finding can't quote a cell. A database error can.
+        error = _unreadable(inspection) or scrub_error(
+            inspection.error or "", self._tables, inspection.sql
+        )
         return FailedQuery(sql=inspection.sql, error=error)
+
+
+def _unreadable(inspection: Inspection) -> str | None:
+    """The finding when the SQL has a typing mistake. A query refused as unsafe isn't one."""
+    findings = [c.finding for c in inspection.checks if c.state == "stopped"]
+    return next((text for text in findings if text.startswith(UNREADABLE)), None)
 
 
 def _prewritten(dataset: Dataset, question: Question) -> samples.SampleQuestion | None:

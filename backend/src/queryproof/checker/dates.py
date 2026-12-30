@@ -59,6 +59,8 @@ def _covered(database: Database, filters: Filters) -> list[Observation]:
     seen = []
     for on_column in filters.by_column:
         dates = _date_column(database, on_column.table, on_column.column)
+        if dates and _only_asks_for_blanks(database, on_column.conditions):
+            continue
         if dates:
             seen.append(_compare(database, dates, on_column))
         elif _reads_as_date(database, on_column):
@@ -69,6 +71,8 @@ def _covered(database: Database, filters: Filters) -> list[Observation]:
                 )
             )
     for part in filters.mixed:
+        if _only_asks_for_blanks(database, [part]):
+            continue
         if _date_column(database, *next(iter(columns_of(part)))):
             seen.append(
                 not_checked("A date is combined with another filter, so dates weren't checked.")
@@ -79,6 +83,22 @@ def _covered(database: Database, filters: Filters) -> list[Observation]:
                 not_checked("This query filters on a date it worked out, so it wasn't checked.")
             )
     return seen
+
+
+def _only_asks_for_blanks(database: Database, conditions: list[exp.Expr]) -> bool:
+    """True for `shipped_date IS NULL`, which asks for rows without a date, not for a period.
+
+    `shipped_date IS NULL OR shipped_date > ...` does ask for a period, so a date passes too.
+    """
+    if not all(_is_blank_test(condition) for condition in conditions):
+        return False
+    blank = " AND ".join(f"({text(with_value(c, 'NULL'))})" for c in conditions)
+    return database.rows(f"SELECT ({blank}) IS TRUE") == [[True]]
+
+
+def _is_blank_test(condition: exp.Expr) -> bool:
+    condition = condition.unnest()
+    return isinstance(condition, exp.Is) and isinstance(condition.expression, exp.Null)
 
 
 def _date_column(database: Database, table: str, column: str) -> DateColumn | None:

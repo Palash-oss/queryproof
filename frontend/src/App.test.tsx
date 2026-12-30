@@ -552,6 +552,23 @@ describe('testing it', () => {
     expect(await button(/Fool it.*gets past the checks/)).toBeVisible()
     expect(await screen.findByText('Not run yet.')).toBeVisible()
   })
+
+  it('shows the scores, every miss, and who wrote the tests', async () => {
+    startServer({
+      'GET /api/benchmark': () =>
+        Response.json({
+          written_by: 'An AI agent',
+          planted_mistakes: { caught: 4, total: 7 },
+          with_checking: { right: 8, total: 9, right_verified: 5, wrong_verified: 1 },
+          misses: [{ name: 'orders by region', what: 'Blanks disappear.', sql: 'SELECT 1' }],
+        }),
+    })
+    openPage('/test')
+    expect(await screen.findByText('4 of 7')).toBeVisible()
+    expect(screen.getByText('Verified answers that were wrong')).toHaveTextContent('1 of 6')
+    expect(screen.getByText(/An AI agent/)).toBeVisible()
+    expect(screen.getByText('Blanks disappear.')).toBeVisible()
+  })
 })
 
 describe('getting around', () => {

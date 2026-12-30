@@ -13,6 +13,7 @@ import logging
 import time
 
 import duckdb
+import sqlglot
 from sqlglot import exp
 
 from queryproof import engine
@@ -20,7 +21,7 @@ from queryproof.checker import correction
 from queryproof.checker.aggregates import aggregates_in
 from queryproof.checker.blanks import NAME as BLANKS
 from queryproof.checker.blanks import check_blanks
-from queryproof.checker.counting import LEFT_OUT, TWICE, check_counting
+from queryproof.checker.counting import LEFT_OUT, TWICE, check_counting, rows_used
 from queryproof.checker.database import Database
 from queryproof.checker.dates import NAME as DATES
 from queryproof.checker.dates import check_dates
@@ -214,7 +215,7 @@ def _correct(
     for suggestion in suggestions:
         if time.monotonic() > stop_trying_at:
             break
-        second, _ = _inspect(db, suggestion.sql, definitions)
+        second, looked_again = _inspect(db, suggestion.sql, definitions)
         after = _keys(second, "problem")
         is_better = second.result is not None and after < before
         doubts = _keys(second, "not_checked")
@@ -224,11 +225,33 @@ def _correct(
         no_new_doubt = doubts <= _keys(first, "not_checked")
         if is_better and counting_is_repaired and no_new_doubt:
             return Correction(
-                explanation=suggestion.explanation,
+                explanation=suggestion.explanation + _rows_back(db, suggestion, looked_again),
                 diff=correction.line_diff(first.sql, suggestion.sql),
                 inspection=second,
             )
     return None
+
+
+def _rows_back(
+    db: duckdb.DuckDBPyConnection, suggestion: correction.Suggestion, corrected: _Looked | None
+) -> str:
+    """Say how many rows return with a removed join, because it may have been there on purpose."""
+    if not suggestion.removed:
+        return ""
+    try:
+        if corrected is None:
+            raise NotUnderstood("The corrected query wasn't understood")
+        database = Database(db)
+        database.start_clock()
+        with_joins = read(database, sqlglot.parse_one(suggestion.with_joins_sql, read=DIALECT))
+        warning = correction.rows_back(
+            rows_used(database, with_joins),
+            rows_used(database, corrected.reading),
+            suggestion.removed,
+        )
+    except (NotUnderstood, engine.QueryFailed):
+        warning = "Rows without a match may come back. If that isn't what you want, keep your own."
+    return f" {warning}" if warning else ""
 
 
 def _counts_every_row(reading: Reading) -> bool:

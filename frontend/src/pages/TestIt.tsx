@@ -298,8 +298,11 @@ function Results({ body }: { body: unknown }) {
           </div>
         ))}
       </div>
-      {about.length > 0 && <p className="meta">{about.join(' ')}.</p>}
-      <h3>Every miss</h3>
+      {run.written_by !== null && <p>Who wrote these tests: {run.written_by}.</p>}
+      {about.length > 0 && (
+        <p className="meta">{about.join(' ')}. Fixes made since then aren&apos;t counted.</p>
+      )}
+      <h3 className="misses-title">Every miss</h3>
       {run.misses.length === 0 ? (
         <p>There were no misses in this run.</p>
       ) : (

@@ -4,7 +4,7 @@
 
 **Blocked by:** 06: Blanks, dates and spelling, 07: Ask in plain English
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] The second call never receives the first query
 - [ ] Every row of the label table in the spec has a test

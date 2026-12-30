@@ -20,7 +20,7 @@ from sqlglot.tokenizer_core import Token, TokenType
 from queryproof import naming
 from queryproof.checker.definitions import MissingRule, rule_in_words, rule_sql
 from queryproof.checker.reading import DIALECT, own_nodes, split_and
-from queryproof.checker.wording import in_quotes
+from queryproof.checker.wording import has, in_quotes, it, listed, things
 from queryproof.models import DiffLine
 
 PARTS_AFTER_JOINS = {
@@ -50,6 +50,10 @@ BEFORE_JOIN = {
 class Suggestion:
     sql: str
     explanation: str
+    # The tables whose joins were removed.
+    removed: tuple[str, ...]
+    # The same query with those joins still in, to count the rows that removing them brings back.
+    with_joins_sql: str
 
 
 @dataclass(frozen=True)
@@ -96,9 +100,34 @@ def suggest(
             _remove_join(sql, draft, join)
         for rule in _unique(missing_rules):
             _add_rule(sql, draft, qualified, rule, chosen)
+        with_joins = _Draft(tree.copy())
+        for rule in _unique(missing_rules):
+            _add_rule(sql, with_joins, qualified, rule, ())
         if draft.explanations:
-            suggestions.append(Suggestion(_write(sql, draft), " ".join(draft.explanations)))
+            suggestions.append(
+                Suggestion(
+                    sql=_write(sql, draft),
+                    explanation=" ".join(draft.explanations),
+                    removed=tuple(join.table for join in chosen),
+                    with_joins_sql=_write(sql, with_joins),
+                )
+            )
     return suggestions
+
+
+def rows_back(before: dict[str, int], after: dict[str, int], removed: Sequence[str]) -> str | None:
+    """A warning when the removed joins also kept rows out, which may have been the point.
+
+    `before` and `after` say how many rows of each table the query uses.
+    """
+    more = {table: after[table] - before.get(table, 0) for table in after}
+    returned = [(count, table) for table, count in more.items() if count > 0]
+    if not returned:
+        return None
+    match = f"no {removed[0]}" if len(removed) == 1 else f"no match in {' or '.join(removed)}"
+    rows = listed(f"{things(count, table)} that {has(count)} {match}" for count, table in returned)
+    them = it(1) if sum(count for count, _ in returned) == 1 else "them"
+    return f"This also brings back {rows}. If you left {them} out on purpose, keep your own query."
 
 
 def line_diff(before: str, after: str) -> list[DiffLine]:
@@ -209,7 +238,6 @@ def _remove_join(sql: str, draft: _Draft, unused: _UnusedJoin) -> None:
     layout = _layout(sql, unused.select_index, draft.tree)
     draft.explanations.append(
         f"Nothing in the query uses {unused.table}, so the join to it was removed."
-        " If you joined it on purpose, to keep only rows with a match, keep your own query."
     )
     if unused.join_index is None:
         join = select.args["joins"][0]

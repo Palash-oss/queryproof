@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Use my own CSV
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Only names, types and definitions leave the server, proven by a test
 - [ ] “Best customers” asks what best means. “Profit” without costs is refused.

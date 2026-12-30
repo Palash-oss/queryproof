@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Use my own CSV
 
-**Status:** ready-for-agent
+**Status:** built and tested by agents on 2026-12-30. The boxes below still need Palash to confirm them.
 
 - [ ] Every combination the menus offer on the sample shop runs
 - [ ] Tables are offered together only when the link is clear
