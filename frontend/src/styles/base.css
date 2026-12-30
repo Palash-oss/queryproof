@@ -1,0 +1,447 @@
+/* Colours, type and spacing come from docs/DESIGN.md. */
+:root {
+  color-scheme: light;
+  --ledger: #dbe6dd;
+  --ledger-dark: #cfdcd2;
+  --sheet: #fafcf8;
+  --wash: #edf3ec;
+  --edge: #a9bfb0;
+  --rule: #c6d6cb;
+  --rule-on-ledger: #b5c8ba;
+  --field-edge: #6f8c7b;
+  --margin: #dc8f85;
+  --ink: #13213a;
+  --soft-ink: #4a596d;
+  --red-pencil: #b3261b;
+  --tick-green: #0c5c45;
+  --amber: #7a4700;
+  --pen-blue: #1a3f97;
+  --pen-blue-dark: #122e72;
+  --sql-keyword: #7a2b78;
+  --sql-string: #0c5c45;
+  --sql-number: #1a3f97;
+  --sql-comment: #5d6b80;
+  --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, Consolas, monospace;
+  --page-gutter: clamp(16px, 4vw, 56px);
+
+  /* Where the double margin line sits on the sheet, and where writing starts and ends. */
+  --margin-line: 62px;
+  --line-gap: 34px;
+  --writing-start: calc(var(--margin-line) + var(--line-gap));
+  --writing-end: 34px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --margin-line: 40px;
+    --line-gap: 18px;
+    --writing-end: 16px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ledger);
+  color: var(--ink);
+  font: 400 17px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+pre {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+h1,
+main {
+  outline: none;
+}
+
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+summary {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pen-blue);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: var(--soft-ink);
+  opacity: 1;
+}
+
+input[type='checkbox'] {
+  display: block;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pen-blue);
+}
+
+/* For screen readers only */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  top: -60px;
+  left: 16px;
+  z-index: 10;
+  padding: 10px 16px;
+  background: var(--sheet);
+  color: var(--pen-blue);
+}
+
+.skip:focus {
+  top: 10px;
+}
+
+/* Header and footer */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 26px;
+  padding: 16px var(--page-gutter);
+}
+
+.brand {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+nav a {
+  padding: 8px 12px;
+  color: var(--soft-ink);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+nav a[aria-current='page'] {
+  box-shadow: inset 0 -3px var(--ink);
+  color: var(--ink);
+  font-weight: 660;
+}
+
+.dataset {
+  max-width: 22em;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--soft-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+main {
+  max-width: 1480px;
+  margin: auto;
+  padding: clamp(14px, 2.4vw, 34px) var(--page-gutter) 90px;
+}
+
+footer {
+  max-width: 1480px;
+  margin: auto;
+  padding: 0 var(--page-gutter) 34px;
+}
+
+@media (max-width: 640px) {
+  .top {
+    gap: 4px 14px;
+  }
+
+  nav {
+    order: 3;
+    width: calc(100% + 8px);
+    margin-left: -8px;
+  }
+
+  nav a {
+    padding: 8px;
+  }
+
+  .dataset {
+    max-width: 11em;
+  }
+}
+
+/* Buttons, links and fields */
+
+.button {
+  display: inline-block;
+  padding: 11px 20px;
+  border-radius: 4px;
+  background: var(--pen-blue);
+  color: #fff;
+  font-weight: 620;
+  text-decoration: none;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--pen-blue-dark);
+}
+
+.button.quiet {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--pen-blue);
+  color: var(--pen-blue);
+}
+
+.button.quiet:hover:not(:disabled) {
+  background: var(--ledger-dark);
+}
+
+.button.full {
+  width: 100%;
+  margin-top: 10px;
+  text-align: center;
+}
+
+.buttons,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.link {
+  color: var(--pen-blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.box,
+.field {
+  width: 100%;
+  min-width: 0;
+  border: 1.5px solid var(--field-edge);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+
+.box {
+  height: 54px;
+  padding: 0 15px;
+  font-size: 18px;
+}
+
+.field {
+  height: 46px;
+  padding: 0 12px;
+  color: var(--ink);
+}
+
+.area {
+  height: 176px;
+  padding: 12px 14px;
+  font: 400 14px/1.5 var(--mono);
+  resize: vertical;
+}
+
+.area.tall {
+  height: 240px;
+}
+
+.field-problem {
+  color: var(--red-pencil);
+}
+
+.hint,
+.meta {
+  color: var(--soft-ink);
+  font-size: 15px;
+}
+
+.hint {
+  margin-top: 8px;
+}
+
+.is-green {
+  color: var(--tick-green);
+}
+
+.is-amber {
+  color: var(--amber);
+}
+
+.is-red {
+  color: var(--red-pencil);
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-left: 4px solid var(--pen-blue);
+  background: var(--sheet);
+}
+
+.note p {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note.error {
+  border-color: var(--red-pencil);
+}
+
+main > .note,
+main > [role='status'] > .note {
+  max-width: 1120px;
+  margin-top: 0;
+}
+
+/* Dialogs and dropping files */
+
+dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--edge);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(19 33 58 / 0.45);
+}
+
+.dialog-body,
+.dialog-body form {
+  display: grid;
+  gap: 16px;
+}
+
+.dialog-body {
+  padding: 26px 28px;
+}
+
+.dialog-body h2 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body label {
+  display: grid;
+  gap: 5px;
+}
+
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 24px;
+}
+
+.profile dt {
+  color: var(--soft-ink);
+}
+
+.profile dd {
+  overflow-wrap: anywhere;
+}
+
+.drop-zone {
+  position: fixed;
+  inset: 10px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  outline: 3px dashed var(--pen-blue);
+  background: rgb(219 230 221 / 0.85);
+  font-size: 27px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

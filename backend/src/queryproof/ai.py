@@ -29,7 +29,7 @@ GEMINI_REVISION = "2026-05-20"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_SECOND_MODEL = "gemini-3.1-flash-lite"
 
-TIMEOUT = httpx.Timeout(15, connect=5)
+TIMEOUT = httpx.Timeout(10, connect=5)
 LONGEST_WAIT_SECONDS = 5.0
 
 type ShortText = Annotated[

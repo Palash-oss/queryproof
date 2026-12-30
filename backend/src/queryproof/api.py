@@ -328,9 +328,7 @@ def _add_dataset_routes(app: FastAPI, services: Services) -> None:
         dataset = library.open(visitor.session_id, dataset_id)
         saved = records.definitions(visitor.session_id, dataset_id)
         with slots.slot():
-            choices = _suggestions(menus.options(dataset, saved))
-            texts = [menus.build(dataset, saved, choice).question for choice in choices]
-        return [SuggestedQuestion(question=text) for text in dict.fromkeys(texts)]
+            return [SuggestedQuestion(question=text) for text in _suggestions(dataset, saved)]
 
     @app.get("/api/datasets/{dataset_id}/menus")
     def menu_options(dataset_id: str, visitor: Visitor = reader) -> MenuOptions:
@@ -372,6 +370,11 @@ def _add_answer_routes(app: FastAPI, services: Services) -> None:
         dataset = library.open(visitor.session_id, body.dataset_id)
         saved = records.definitions(visitor.session_id, body.dataset_id)
         request = body.request()
+        if isinstance(request, Question) and dataset.id != datasets.SAMPLE_ID:
+            # A suggested question came from the menus, so it's answered from them without the AI.
+            with services.slots.slot():
+                choice = _suggestions(dataset, saved).get(request.text)
+            request = Build(choice) if choice else request
         if services.ai.configured and answerer.needs_ai(dataset, request):
             services.limiter.use("ai_question", visitor.session_id, visitor.ip)
             if records.ai_calls_today() >= services.ai_daily_limit:
@@ -520,8 +523,9 @@ def _read(files: list[UploadFile]) -> list[tuple[str, bytes]]:
     return [(file.filename or "file.csv", file.file.read()) for file in files]
 
 
-def _suggestions(options: MenuOptions) -> list[MenuChoice]:
+def _suggestions(dataset: Dataset, definitions: list[Definition]) -> dict[str, MenuChoice]:
     """A few different questions from the menus, so a new dataset has somewhere to start."""
+    options = menus.options(dataset, definitions)
     choices = []
     for how in ("total", "average", "count"):
         measure = next((m for m in options.measures if m.how == how), None)
@@ -533,7 +537,7 @@ def _suggestions(options: MenuOptions) -> list[MenuChoice]:
             group = measure.groups[0]
             grouped = menus.GroupChoice(table=group.table, column=group.column)
             choices.append(plain.model_copy(update={"group": grouped}))
-    return choices
+    return {menus.build(dataset, definitions, choice).question: choice for choice in choices}
 
 
 def _refuse_sample(dataset_id: str) -> None:

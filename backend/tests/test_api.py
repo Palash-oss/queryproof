@@ -466,7 +466,10 @@ def test_questions_and_menus(client: TestClient) -> None:
 
     made = client.post("/api/datasets/practice").json()
     own = client.get(f"/api/datasets/{made['id']}/questions").json()
-    assert own and all(entry["question"] for entry in own)
+    assert own
+    for entry in own:  # No AI is connected here, so these come from the menus.
+        answered = ask(client, {"dataset_id": made["id"], "question": entry["question"]})
+        assert (answered["question"], answered["written_by"]) == (entry["question"], "menu")
 
     options = client.get("/api/datasets/sample/menus").json()
     assert {measure["how"] for measure in options["measures"]} == {"total", "average", "count"}

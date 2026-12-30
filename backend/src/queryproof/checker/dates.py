@@ -111,11 +111,17 @@ def _date_column(database: Database, table: str, column: str) -> DateColumn | No
     )
 
 
-def _compare(database: Database, dates: DateColumn, asked: ColumnFilter) -> Observation:
+def _compare(
+    database: Database,
+    dates: DateColumn,
+    asked: ColumnFilter,
+    first_day: date = FIRST_DAY,
+    last_day: date = LAST_DAY,
+) -> Observation:
     test = " AND ".join(f"({_on_calendar(dates, condition)})" for condition in asked.conditions)
     calendar = (
-        f"FROM (SELECT CAST(range AS DATE) AS d FROM range(DATE '{FIRST_DAY}',"
-        f" DATE '{LAST_DAY}' + INTERVAL 1 DAY, INTERVAL 1 DAY)) WHERE {test}"
+        f"FROM (SELECT CAST(range AS DATE) AS d FROM range(DATE '{first_day}',"
+        f" DATE '{last_day}' + INTERVAL 1 DAY, INTERVAL 1 DAY)) WHERE {test}"
     )
     lowest, highest, count, inside = database.rows(
         f"SELECT MIN(d), MAX(d), COUNT(*),"
@@ -133,6 +139,18 @@ def _compare(database: Database, dates: DateColumn, asked: ColumnFilter) -> Obse
     # `year(d) = 2026` names one period. `month(d) = 6` means June of any year, back to the first.
     open_start, open_end = start.year <= FIRST_DAY.year, end.year >= LAST_DAY.year
     if open_start and open_end and days_asked < 0.9 * (LAST_DAY - FIRST_DAY).days:
+        # When all the data is in one year, June can only mean that year's June. Days with
+        # breaks between them, such as every Monday, still don't name a period.
+        year = dates.first.year
+        if dates.last.year == year:
+            start_of_year, end_of_year = date(year, 1, 1), date(year, 12, 31)
+            unbroken = database.rows(
+                f"SELECT COUNT(*) = MAX(d) - MIN(d) + 1 FROM (SELECT CAST(range AS DATE) AS d"
+                f" FROM range(DATE '{start_of_year}', DATE '{end_of_year}' + INTERVAL 1 DAY,"
+                f" INTERVAL 1 DAY)) WHERE {test}"
+            )[0][0]
+            if unbroken:
+                return _compare(database, dates, asked, start_of_year, end_of_year)
         return not_checked("This date filter doesn't name a year, so the dates weren't checked.")
     if not open_end and (end - dates.last).days > ALLOWED_GAP_DAYS:
         return problem(

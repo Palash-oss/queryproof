@@ -495,8 +495,11 @@ def test_blank_rows_are_shown(look: Look, shop: Dataset) -> None:
         ("order_date >= DATE '2026-03-01' - INTERVAL 1 MONTH", "fine"),
         ("order_date >= (SELECT MAX(order_date) FROM orders)", "fine"),
         ("(order_date < '2026-02-01' OR order_date >= '2026-04-01')", "fine"),
-        # No year is named, so it isn't clear how far the question goes.
-        ("month(order_date) = 2", "not_checked"),
+        # No year is named, but all the data is in 2026.
+        ("month(order_date) = 2", "fine"),
+        ("month(order_date) IN (4, 5)", "problem"),
+        # Separate days with no year don't name a period.
+        ("month(order_date) IN (2, 4)", "not_checked"),
         ("dayofweek(order_date) = 1", "not_checked"),
         ("month(order_date) = 9", "problem"),
         ("(status = 'delivered' OR order_date > '2026-09-01')", "not_checked"),
@@ -509,6 +512,17 @@ def test_dates(look: Look, where: str, state: str | None) -> None:
     inspection = look(f"SELECT COUNT(*) FROM orders WHERE {where}")
     assert inspection.error is None
     assert states(inspection).get("dates") == state
+
+
+def test_a_month_without_a_year_is_unclear_when_the_data_covers_several(tmp_path: Path) -> None:
+    dataset = make(
+        tmp_path,
+        "years",
+        "CREATE TABLE orders AS SELECT CAST(range AS DATE) AS order_date"
+        " FROM range(DATE '2025-01-01', DATE '2026-12-31', INTERVAL 1 DAY)",
+    )
+    inspection = inspect(dataset, "SELECT COUNT(*) FROM orders WHERE month(order_date) = 2", [])
+    assert states(inspection)["dates"] == "not_checked"
 
 
 def test_date_findings_name_the_days(look: Look) -> None:

@@ -13,7 +13,7 @@ install("uv sync", "backend");
 install("npm install --no-audit --no-fund", "frontend");
 
 const servers = [
-  spawn("uv run uvicorn queryproof.api:app --reload --port 8000", { cwd: "backend", stdio: "inherit", shell: true }),
+  spawn("uv run uvicorn queryproof.api:app --port 8000", { cwd: "backend", stdio: "inherit", shell: true }),
   spawn("npm run dev", { cwd: "frontend", stdio: "inherit", shell: true }),
 ];
 

@@ -1,14 +1,33 @@
 # QueryProof
 
-AI can write a query that runs perfectly and still returns the wrong number. QueryProof will answer questions about your data, check the query behind each answer, and say how far to trust it.
+AI can write a query that runs perfectly and still returns the wrong number. QueryProof answers questions about your data, checks the query behind each answer, shows you the rows that prove a problem, and says how far to trust the number.
+
+In the built-in sample shop, a normal-looking query says sales were ₹19,40,358. Nothing fails. The real total is ₹8,32,054, because joining orders to their items counted many orders more than once.
 
 **The AI never writes the number.** It writes a query, the database works out the number, and plain code decides the trust label.
 
-## What works today
+## What it does
 
-One question about an invented sample shop, answered from a query written in advance. The number comes from DuckDB through the API. No checks exist yet, so the answer is labelled "Check this".
+- **Ask in your own words.** Every question is answered by two separate queries. If they disagree, you're told.
+- **Check SQL from any AI.** Paste it and see what it counted twice, left out or misread, with a fix when one is safe.
+- **Use your own CSVs.** Each file is checked for repeated rows, blanks, mixed spelling and more as soon as you add it.
+- **Build a question from menus.** No SQL and no AI needed.
+- **Say what your words mean.** For example, "sales" leaves out cancelled orders. Every answer is held to it.
 
-Next: stopping anything that isn't a read, then catching rows counted twice. The full plan is in [docs/SPEC.md](docs/SPEC.md) and the [tickets](.scratch/queryproof/issues/).
+## Trust labels
+
+| Label | Meaning |
+|---|---|
+| Verified | Every check is fine, and a second query agrees |
+| Checks passed | You pasted the SQL and every check is fine. There's no second query to compare. |
+| Check this | There's a problem, a check couldn't be done, or the two queries disagree |
+| Can't answer | The data doesn't contain it, or the query was stopped |
+
+## What it can't catch
+
+- A query that is valid but answers a different question. Two AI queries can also make the same mistake.
+- A join on the wrong column, when the counts still look right.
+- Queries it doesn't understand, such as most window functions. It says "Check this" instead of guessing.
 
 ## Run it
 
@@ -18,7 +37,9 @@ You need [Node 24](https://nodejs.org) and [uv](https://docs.astral.sh/uv/).
 npm start
 ```
 
-Then open http://127.0.0.1:5180. Ctrl+C stops it.
+Then open http://127.0.0.1:5180. Ctrl+C stops it. The page updates as you edit it. After editing the backend, start it again.
+
+Typed questions need an AI. Copy `.env.example` to `.env` and add a free [Gemini key](https://aistudio.google.com/apikey). Everything else works without one.
 
 To run the same linting, type checks and tests as CI, after `npm start` has installed everything once:
 
@@ -37,12 +58,16 @@ docker run -p 8000:8000 queryproof
 
 | Folder | What it holds |
 |---|---|
-| `backend/` | Python, FastAPI and DuckDB. Makes the sample shop and answers questions. |
+| `backend/` | Python, FastAPI and DuckDB. Reads files, checks queries and picks the label. |
 | `frontend/` | React and TypeScript. Shows the answer as a working paper. |
 | `docs/` | Specification, design, and the reasons behind decisions |
 | `prototype/` | A throwaway version that shows the look and behaviour to aim for |
 | `GLOSSARY.md` | One meaning per word, used in the code and the interface |
 
+## Privacy
+
+The AI provider gets your question, the table and column names, and your definitions. It never gets your rows. Uploads are deleted after 24 hours, or as soon as you press Delete.
+
 ## Deploy
 
-`render.yaml` describes the service for [Render](https://render.com). Choose New, then Blueprint, and pick this repository. The health check is at `/api/health`. On the free plan the site sleeps after 15 minutes without visitors and takes about a minute to wake.
+`render.yaml` describes the service for [Render](https://render.com). Choose New, then Blueprint, pick this repository, and paste your Gemini key when asked. The health check is at `/api/health`. On the free plan the site sleeps after 15 minutes without visitors and takes about a minute to wake. Uploaded files are lost when it sleeps.
