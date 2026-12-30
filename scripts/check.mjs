@@ -6,7 +6,7 @@ const steps = [
   ["backend", "uv run ruff check ."],
   ["backend", "uv run ruff format --check ."],
   ["backend", "uv run mypy"],
-  ["backend", "uv run pytest -n 4"],
+  ["backend", "uv run pytest -n 4 --dist loadfile"],
   ["frontend", "npm run lint"],
   ["frontend", "npm test"],
   ["frontend", "npm run build"], // Checks types first.
