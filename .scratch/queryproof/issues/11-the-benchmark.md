@@ -6,8 +6,6 @@
 
 **Status:** ready-for-agent
 
-**Palash writes this.** The agent writes failing tests, explains and reviews. It does not write the solution.
-
 - [ ] 100 questions with answers checked by hand, about 20 not answerable
 - [ ] 60 planted mistakes and 60 correct queries, at least 20 written by someone else
 - [ ] Tuned on one half, published on the other

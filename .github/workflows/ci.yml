@@ -11,6 +11,15 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
     defaults:
       run:
         working-directory: backend
@@ -21,7 +30,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest
+      - run: uv run pytest -n auto
 
   frontend:
     runs-on: ubuntu-latest
@@ -46,12 +55,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t queryproof .
-      - name: The container answers with the real number
+      - name: Start it with the memory the free server has
         run: |
-          docker run -d --name queryproof -p 8000:8000 queryproof
+          docker run -d --name queryproof --memory 512m --memory-swap 512m -e QUERYPROOF_QUERY_MEMORY_MB=150 -p 8000:8000 queryproof
           curl --retry 15 --retry-delay 1 --retry-all-errors -fsS localhost:8000/api/health
+      - name: It answers with the real number
+        run: |
           curl -fsS localhost:8000/api/answers -H 'content-type: application/json' \
             -d '{"dataset_id":"sample","question":"What are our total sales?"}' | grep 832054
-          curl -fsS localhost:8000/ | grep QueryProof
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Open it in a real browser
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:8000
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: A 20 MB upload fits in memory
+        run: |
+          python3 - <<'PY'
+          import random
+          random.seed(1)
+          with open("big.csv", "w") as f:
+              f.write("id,city,amount,order_date,note\n")
+              for i in range(380000):
+                  f.write(f"{i},{random.choice(['Pune','Delhi','Mumbai'])},{random.randint(1,99999)},2026-0{1+i%9}-1{i%9},order number {i%977}\n")
+          PY
+          ls -l big.csv
+          curl -fsS -o upload.json -w '%{http_code} in %{time_total}s\n' -F files=@big.csv localhost:8000/api/datasets
+          curl -fsS localhost:8000/api/health
+          docker stats --no-stream queryproof
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' queryproof)" = "false 0"
       - if: failure()
         run: docker logs queryproof

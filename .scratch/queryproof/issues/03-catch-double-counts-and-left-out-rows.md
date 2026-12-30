@@ -6,8 +6,6 @@
 
 **Status:** ready-for-agent
 
-**Palash writes this.** The agent writes failing tests, explains and reviews. It does not write the solution.
-
 - [ ] The three-order example gives 2,500 before and 1,800 after correction
 - [ ] Order totals grouped by item category are explained and never corrected
 - [ ] A query shape that isn't understood returns not checked

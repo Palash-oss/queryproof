@@ -30,6 +30,6 @@ Build in this order: 01 to 06, 14, 15, 07 to 11, 16, 12, 13.
 
 > Read AGENTS.md, GLOSSARY.md, docs/SPEC.md and docs/DESIGN.md. Do ticket NN only.
 
-Tickets 02, 03, 08 and 11 are marked **Palash writes this**. The agent coaches and writes tests there. It must not write the solution. These are the parts interviewers will ask about.
+Agents may write every ticket. Palash dropped the "Palash writes this" rule on 2026-12-30.
 
 If you have Matt Pocock's skills installed in that project, run `/setup-matt-pocock-skills` first, then `/implement` with a ticket. Otherwise the prompts above are enough.

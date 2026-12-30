@@ -1,0 +1,11 @@
+Order ID,Customer,City,Amount,Order Date
+1,Asha,Mumbai,1000,05/01/2026
+2,Ravi,Pune,1500,07/01/2026
+3,Meera,mumbai,500,09/01/2026
+4,Imran,Delhi,2000,12/01/2026
+5,Neha,Pune,800,15/01/2026
+6,Dev,Mumbai,1200,18/01/2026
+7,Farah,Delhi,,20/01/2026
+8,Kavya,Pune,700,22/01/2026
+9,Arjun,Chennai,1300,25/01/2026
+10,Joseph,Mumbai,1000,28/01/2026

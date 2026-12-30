@@ -1,6 +1,16 @@
+# Files and records live on the server's own disk, which the free plan wipes when it
+# sleeps or restarts. Uploads are temporary anyway, so version 1 accepts that.
 services:
   - type: web
     name: queryproof
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false # Render asks for it. Never write it here.
+      - key: QUERYPROOF_SECURE_COOKIES
+        value: "1"
+      # The free server has 512 MB in total, so each query gets less than the default.
+      - key: QUERYPROOF_QUERY_MEMORY_MB
+        value: "150"
