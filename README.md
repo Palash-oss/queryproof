@@ -1,5 +1,7 @@
 # QueryProof
 
+**Live site: https://queryproof-beta.vercel.app** · [How to test it](docs/HOW-TO-TEST.md)
+
 AI can write a query that runs perfectly and still returns the wrong number. QueryProof answers questions about your data, checks the query behind each answer, shows you the rows that prove a problem, and says how far to trust the number.
 
 In the built-in sample shop, a normal-looking query says sales were ₹19,40,358. Nothing fails. The real total is ₹8,32,054, because joining orders to their items counted many orders more than once.
@@ -8,7 +10,7 @@ In the built-in sample shop, a normal-looking query says sales were ₹19,40,358
 
 ## What it does
 
-- **Ask in your own words.** Every question is answered by two separate queries. If they disagree, you're told.
+- **Ask in your own words.** Common questions are read without any AI. Harder ones go to Gemini. Every question is answered by two separate queries. If they disagree, you're told.
 - **Check SQL from any AI.** Paste it and see what it counted twice, left out or misread, with a fix when one is safe.
 - **Use your own CSVs.** Each file is checked for repeated rows, blanks, mixed spelling and more as soon as you add it.
 - **Build a question from menus.** No SQL and no AI needed.
@@ -53,7 +55,7 @@ npm start
 
 Then open http://127.0.0.1:5180. Ctrl+C stops it. The page updates as you edit it. After editing the backend, start it again.
 
-Typed questions need an AI. Copy `.env.example` to `.env` and add a free [Gemini key](https://aistudio.google.com/apikey). Everything else works without one.
+Common typed questions work without an AI. For harder ones, copy `.env.example` to `.env` and add a free [Gemini key](https://aistudio.google.com/apikey). 
 
 To run the same linting, type checks and tests as CI, after `npm start` has installed everything once:
 
@@ -61,7 +63,7 @@ To run the same linting, type checks and tests as CI, after `npm start` has inst
 npm run check
 ```
 
-To run it as one container, the way it is deployed:
+To run it as one container:
 
 ```
 docker build -t queryproof .
@@ -84,4 +86,11 @@ The AI provider gets your question, the table and column names, and your definit
 
 ## Deploy
 
-`render.yaml` describes the service for [Render](https://render.com). Choose New, then Blueprint, pick this repository, and paste your Gemini key when asked. The health check is at `/api/health`. On the free plan the site sleeps after 15 minutes without visitors and takes about a minute to wake. Uploaded files are lost when it sleeps.
+The live site runs on [Vercel](https://vercel.com). `vercel.json` describes it: the page is one service and the Python backend is another. Pushing to `main` is meant to deploy it again.
+
+- `DATABASE_URL` points to a free Neon PostgreSQL database. It holds answers and uploaded files, because Vercel's servers don't keep files.
+- `GEMINI_API_KEY` is optional. Without it, only harder typed questions stop working.
+- `CRON_SECRET` protects the daily clean-up of expired files.
+- Uploads are limited to 4 MB per request after the browser compresses them.
+
+The `Dockerfile` runs the same app as one container anywhere else, and `render.yaml` sets it up on Render.

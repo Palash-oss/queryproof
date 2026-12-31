@@ -29,7 +29,7 @@ export function Privacy() {
           value from a cell. So don&apos;t type private details into a question or a definition.
         </p>
         <p>
-          Suggested questions for the sample shop, Choose from menus and Check my SQL don&apos;t use
+          Common questions, suggested questions, Choose from menus and Check my SQL don&apos;t use
           the AI at all.
         </p>
       </section>
