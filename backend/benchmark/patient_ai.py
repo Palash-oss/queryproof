@@ -44,7 +44,7 @@ class _Failures(logging.Handler):
 class PatientAi(ai.Ai):
     def __init__(self, settings: AiSettings, replies: Path) -> None:
         self.requests_sent = 0
-        super().__init__(settings, transport=_Counted(self))
+        super().__init__(settings, transport=_Counted(self), adapts=False)
         # ("first" or "second", model), one for each reply since the list was last cleared.
         self.models_used: list[tuple[str, str]] = []
         self._file = replies

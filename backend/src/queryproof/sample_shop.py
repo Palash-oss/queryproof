@@ -59,7 +59,7 @@ def fill_sample_shop(db: duckdb.DuckDBPyConnection) -> None:
         customer_id = 1 + math.floor(draw() * 60)
         orders.append((order_id, customer_id, order_date, status, total))
 
-    db.begin()  # One transaction: saving row by row takes seconds.
+    db.begin()
     db.execute("CREATE TABLE customers (id INTEGER, name TEXT, city TEXT)")
     db.execute(
         "CREATE TABLE orders "
@@ -69,10 +69,20 @@ def fill_sample_shop(db: duckdb.DuckDBPyConnection) -> None:
         "CREATE TABLE order_items "
         "(id INTEGER, order_id INTEGER, category TEXT, qty INTEGER, price DOUBLE)"
     )
-    db.executemany("INSERT INTO customers VALUES (?, ?, ?)", customers)
-    db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?, ?)", orders)
-    db.executemany("INSERT INTO order_items VALUES (?, ?, ?, ?, ?)", items)
+    _insert(db, "customers", customers)
+    _insert(db, "orders", orders)
+    _insert(db, "order_items", items)
     db.commit()
+
+
+def _insert(
+    db: duckdb.DuckDBPyConnection, table: str, rows: Sequence[tuple[int | str | date, ...]]
+) -> None:
+    """All rows in one statement. One statement per row took over a second, and a new server
+    has to build this before its first answer."""
+    row = f"({', '.join('?' * len(rows[0]))})"
+    values = [value for one in rows for value in one]
+    db.execute(f"INSERT INTO {table} VALUES {', '.join([row] * len(rows))}", values)
 
 
 def _random_numbers(seed: int) -> Callable[[], float]:

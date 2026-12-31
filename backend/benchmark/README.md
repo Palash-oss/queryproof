@@ -41,6 +41,10 @@ Checker costs no AI calls. `ai_replies_from` in the results says when the replie
 - **Right**: the result holds the expected number, name or groups, in any reasonable shape
   (`score.py`). Asking the person a question back isn't counted as right.
 - **Wrong and Verified** is the figure that matters most.
+- The questions measure the AI. The product now answers simple questions with rules and no AI
+  (`plain_questions`), so the benchmark skips those rules and the AI's circuit breaker:
+  `known=NotUnderstood()` in `run.py`, `adapts=False` in `patient_ai.py`. The published results
+  are from before the rules existed.
 - "Right" counts only the questions that have an answer. Refusals are counted on their own.
 
 ## Two halves

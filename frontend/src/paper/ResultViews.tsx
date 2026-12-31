@@ -5,7 +5,6 @@ import { Chart } from './Chart'
 import { chartData } from './chartable'
 import { DataTable } from './DataTable'
 import { Sql } from './Sql'
-import { download, toCsv } from './table'
 
 type View = 'chart' | 'rows' | 'second'
 
@@ -51,17 +50,6 @@ export function ResultViews({ result, sql, second, name, currency }: Props) {
             {words}
           </button>
         ))}
-        {exported && (
-          <button
-            type="button"
-            className="link export"
-            onClick={() => {
-              download('queryproof-result.csv', toCsv(exported))
-            }}
-          >
-            Export CSV
-          </button>
-        )}
       </div>
       {view === 'chart' && chart && (
         <>

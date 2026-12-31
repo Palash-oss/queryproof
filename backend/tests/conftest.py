@@ -2,12 +2,15 @@ import os
 import shutil
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from queryproof import datasets, samples
 from queryproof.models import Dataset
+from queryproof.records import database_url
 
 type MakeDataset = Callable[..., Dataset]
 
@@ -23,6 +26,19 @@ def built_sample(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(autouse=True)
+def nothing_from_outside(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may use a real key, a real database or this machine's settings."""
+    for name in (
+        *("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_SECOND_MODEL"),
+        *("BACKUP_AI_URL", "BACKUP_AI_KEY", "BACKUP_AI_MODEL", "AI_DAILY_LIMIT"),
+        *("DATABASE_URL", "POSTGRES_URL", "STORED_FILES_MAX_MB", "MAX_UPLOAD_MB"),
+        *("QUERYPROOF_SECURE_COOKIES", "TRUSTED_PROXY_COUNT", "CRON_SECRET"),
+        *("BUILD_COMMIT", "RENDER_GIT_COMMIT", "VERCEL", "VERCEL_GIT_COMMIT_SHA"),
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def data_dir(tmp_path: Path, built_sample: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every test gets its own data folder, with the sample shop ready, and no web page."""
     folder = tmp_path / "data"
@@ -31,6 +47,30 @@ def data_dir(tmp_path: Path, built_sample: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("QUERYPROOF_DATA_DIR", str(folder))
     monkeypatch.delenv("QUERYPROOF_WEB_DIR", raising=False)
     return folder
+
+
+@pytest.fixture
+def postgres() -> Iterator[str]:
+    """An empty PostgreSQL to use. Each test gets a schema of its own, so they can overlap."""
+    address = os.environ.get("TEST_DATABASE_URL")
+    if not address:
+        pytest.skip("TEST_DATABASE_URL isn't set")
+    schema = f"test_{uuid4().hex}"
+    engine = sa.create_engine(database_url(address, Path()))
+    with engine.begin() as db:
+        db.execute(sa.text(f"CREATE SCHEMA {schema}"))
+    yield f"{address}{'&' if '?' in address else '?'}options=-csearch_path%3D{schema}"
+    with engine.begin() as db:
+        db.execute(sa.text(f"DROP SCHEMA {schema} CASCADE"))
+    engine.dispose()
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def shared_database(request: pytest.FixtureRequest, tmp_path: Path) -> str:
+    """The address of a records database that several servers can use."""
+    if request.param == "postgres":
+        return str(request.getfixturevalue("postgres"))
+    return database_url(None, tmp_path)
 
 
 @pytest.fixture

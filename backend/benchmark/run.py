@@ -32,6 +32,7 @@ from queryproof import answerer, checker, datasets
 from queryproof.ai import AiSettings, AiUnavailable
 from queryproof.answers import Answer
 from queryproof.models import Dataset, Inspection, Result
+from queryproof.plain_questions import NotUnderstood
 
 HERE = Path(__file__).parent
 RESULTS = Path(datasets.__file__).with_name("benchmark_results.json")
@@ -171,7 +172,12 @@ def run_questions(opened: dict[str, Dataset], half: split.Half, ai: PatientAi) -
         try:
             events = list(
                 answerer.answer(
-                    opened[question.dataset], DEFINITIONS[question.dataset], request, helpers
+                    opened[question.dataset],
+                    DEFINITIONS[question.dataset],
+                    request,
+                    helpers,
+                    # The AI answers every question here, also those the product can read itself.
+                    known=NotUnderstood(),
                 )
             )
             final = events[-1].data

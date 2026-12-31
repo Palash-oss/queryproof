@@ -55,8 +55,49 @@ describe('the home page', () => {
   it('never says that an AI just wrote a prewritten query', async () => {
     startServer()
     openPage('/')
-    expect(await screen.findByText(/written in advance/)).toBeVisible()
+    expect(await screen.findByText(/^Written in advance/)).toBeVisible()
     expect(screen.queryByText(/An AI wrote/)).not.toBeInTheDocument()
+  })
+})
+
+describe('watching one order become three', () => {
+  const repeated = result(
+    { times_counted: 'number', id: 'number', total: 'number', 'i.category': 'text' },
+    [
+      [2, 4, 100, 'Kitchen'],
+      [2, 4, 100, 'Kitchen'],
+      [3, 9, 5380, 'Storage'],
+      [3, 9, 5380, 'Lighting'],
+      [3, 9, 5380, 'Bedding'],
+    ],
+  )
+
+  it('shows the finished example without motion, using only values from the server', async () => {
+    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(repeated) })
+    openPage('/')
+    const demo = await screen.findByRole('region', { name: 'Watch one order become three' })
+    expect(within(demo).getAllByText('₹5,380')).toHaveLength(3)
+    expect(within(demo).getByText('₹19,40,358').tagName).toBe('S')
+    expect(within(demo).getByText('₹8,32,054')).toBeVisible()
+    expect(within(demo).getByText('Verified')).toBeVisible()
+  })
+
+  it('can be stepped through', async () => {
+    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(repeated) })
+    openPage('/')
+    const demo = await screen.findByRole('region', { name: 'Watch one order become three' })
+    await userEvent.click(within(demo).getByRole('button', { name: /^Step 3/ }))
+    expect(within(demo).getByText('₹16,140')).toBeVisible()
+    expect(within(demo).getByText(/₹10,760 too much/)).toBeVisible()
+    expect(within(demo).queryByText('₹8,32,054')).not.toBeInTheDocument()
+    await userEvent.click(within(demo).getByRole('button', { name: 'Next' }))
+    expect(within(demo).getByText(/218 orders became 437 rows/)).toBeVisible()
+  })
+
+  it('invents nothing when the rows hold no repeated order', async () => {
+    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(result({}, [])) })
+    openPage('/')
+    expect(await screen.findByText(/no repeated order to show/)).toBeVisible()
   })
 })
 
@@ -79,7 +120,7 @@ describe('the working paper', () => {
     stream.send(['done', verified])
     stream.end()
     expect(await within(sheet).findByText('₹8,32,054')).toBeVisible()
-    expect(within(sheet).getByRole('status')).toHaveTextContent('₹8,32,054. Verified.')
+    expect(within(sheet).getByRole('status', { name: 'Progress' })).toHaveTextContent('₹8,32,054. Verified.')
   })
 
   it('underlines the count that went wrong, and opens the rows under that finding', async () => {
@@ -96,7 +137,7 @@ describe('the working paper', () => {
     const rows = await within(line).findByRole('table')
     expect(within(rows).getByText('delivered')).toBeVisible()
     expect(within(rows).getByText('blank')).toBeVisible()
-    expect(server.calls('GET /api/answers/:id/evidence/:check')[0]?.path).toBe(
+    expect(server.calls('GET /api/answers/:id/evidence/:check').at(-1)?.path).toBe(
       '/api/answers/a1/evidence/counted_twice?offset=0&limit=100',
     )
 
@@ -113,7 +154,8 @@ describe('the working paper', () => {
     const server = startServer({
       'GET /api/answers/:id/evidence/:check': () => Response.json(pages.shift()),
     })
-    openPage('/')
+    openPage('/ask')
+    await userEvent.click(await button('What are our total sales?'))
     const toggles = await screen.findAllByRole('button', { name: /Show these rows/ })
     await userEvent.click(inOrder(toggles)())
     await userEvent.click(await button('Show more rows'))
@@ -278,6 +320,33 @@ describe('the working paper', () => {
   })
 })
 
+describe('a question read by rules', () => {
+  const byRules = { written_by: 'rules', understood: 'Total sales by city' } as const
+
+  it('says how it was read, and that no AI was used', async () => {
+    startServer({ 'POST /api/answers': answerWith(byRules) })
+    openPage('/ask')
+    await userEvent.click(await button('What are our total sales?'))
+    const sheet = await paper()
+    expect((await within(sheet).findByText('Total sales by city')).closest('p')).toHaveTextContent(
+      'Read as: Total sales by city. No AI was used.',
+    )
+    expect(within(sheet).queryByText(/An AI wrote/)).not.toBeInTheDocument()
+  })
+})
+
+describe('keeping an answer', () => {
+  it('copies a link, and says that it only opens in this browser', async () => {
+    startServer()
+    openPage('/ask')
+    const user = userEvent.setup()
+    await user.click(await button('What are our total sales?'))
+    await user.click(await button('Copy link'))
+    expect(await screen.findByText(/opens in this browser only/)).toBeVisible()
+    expect(await navigator.clipboard.readText()).toBe(`${location.origin}/answers/a1`)
+  })
+})
+
 describe('when it goes wrong', () => {
   it('says when the connection was lost, and trying again works', async () => {
     const cut = streamOf([['reading', { step: 'Writing the query' }]])
@@ -300,8 +369,9 @@ describe('when it goes wrong', () => {
         streamOf([['error', { code: 'ai_limit', message: 'The AI is busy.', fix: 'Use menus.' }]]),
     })
     openPage('/')
-    expect(await screen.findByText('The AI is busy.')).toBeVisible()
-    expect(screen.getByText('Use menus.')).toBeVisible()
+    const sheet = await paper()
+    expect(await within(sheet).findByText('The AI is busy.')).toBeVisible()
+    expect(within(sheet).getByText('Use menus.')).toBeVisible()
   })
 
   it('never lets an older answer replace a newer one', async () => {
@@ -332,11 +402,11 @@ describe('when it goes wrong', () => {
 describe('without an AI', () => {
   it('says so on Ask, and points to what still works', async () => {
     startServer({
-      'GET /api/status': () => Response.json({ ai_available: false, build_commit: null }),
+      'GET /api/status': () => Response.json({ ai_available: false, build_commit: null, max_upload_bytes: 4_000_000 }),
     })
     openPage('/ask')
     expect(await screen.findByText(/No AI is connected/)).toHaveTextContent(
-      /suggested questions, Choose from menus and Check my SQL/,
+      /Common questions still work.*Choose from menus and Check my SQL/,
     )
   })
 })
@@ -344,7 +414,7 @@ describe('without an AI', () => {
 it('still suggests questions for my own files', async () => {
   sessionStorage.setItem('queryproof.dataset', 'mine')
   startServer({
-    'GET /api/status': () => Response.json({ ai_available: false, build_commit: null }),
+    'GET /api/status': () => Response.json({ ai_available: false, build_commit: null, max_upload_bytes: 4_000_000 }),
     'GET /api/datasets': () => Response.json([sampleShop, myFiles]),
   })
   openPage('/ask')
@@ -372,8 +442,8 @@ describe('asking from menus', () => {
       'GET /api/datasets/:id/menus': () => Response.json({ measures }),
     })
     openPage('/ask?mode=menus')
-    await userEvent.selectOptions(await screen.findByLabelText('For each'), 'city in customers')
-    await userEvent.selectOptions(screen.getByLabelText('Only where'), 'total')
+    await userEvent.selectOptions(await screen.findByLabelText('for each'), 'city in customers')
+    await userEvent.selectOptions(screen.getByLabelText('only where'), 'total')
     await userEvent.selectOptions(screen.getByLabelText('How to compare'), 'is above')
     const value = screen.getByLabelText('Value')
     await userEvent.type(value, 'lots')
@@ -394,6 +464,29 @@ describe('asking from menus', () => {
         filter: { table: 'orders', column: 'total', op: '>', value: 500 },
       },
     })
+  })
+
+  it('can keep only the highest groups', async () => {
+    const server = startServer({ 'GET /api/datasets/:id/menus': () => Response.json({ measures }) })
+    openPage('/ask?mode=menus')
+    await userEvent.selectOptions(await screen.findByLabelText('for each'), 'city in customers')
+    await userEvent.selectOptions(screen.getByLabelText('showing'), 'only the highest 5')
+    await userEvent.click(await button('Get the answer'))
+    expect(server.calls('POST /api/answers')[0]?.body).toMatchObject({
+      build: { top: 5, highest: true },
+    })
+  })
+})
+
+describe('which data is used', () => {
+  it('can be changed from any page when there is more than one', async () => {
+    startServer({ 'GET /api/datasets': () => Response.json([sampleShop, myFiles]) })
+    openPage('/definitions')
+    const data = await screen.findByRole('combobox', { name: 'Data to ask about' })
+    expect(data).toHaveValue('sample')
+    await userEvent.selectOptions(data, 'my_orders')
+    expect(sessionStorage.getItem('queryproof.dataset')).toBe('mine')
+    expect(await screen.findByText('No definitions yet.')).toBeVisible()
   })
 })
 
@@ -478,9 +571,10 @@ describe('data', () => {
         }),
     })
     openPage('/data')
-    await userEvent.click(await button('city'))
+    await userEvent.click(await button('city text'))
     const dialog = await screen.findByRole('dialog', { name: 'customers.city' })
-    expect(await within(dialog).findByText('Pune (12)')).toBeVisible()
+    expect(await within(dialog).findByText('2 of 60 rows')).toBeVisible()
+    expect(within(dialog).getByText('Pune').closest('li')).toHaveTextContent('12')
   })
 })
 
@@ -572,6 +666,41 @@ describe('testing it', () => {
 })
 
 describe('getting around', () => {
+  it('goes to the question box when "/" is pressed, but not while typing', async () => {
+    startServer()
+    openPage('/definitions')
+    await userEvent.type(await screen.findByLabelText('Word'), 'a/b')
+    expect(location.pathname).toBe('/definitions')
+    expect(screen.getByLabelText('Word')).toHaveValue('a/b')
+    ;(document.activeElement as HTMLElement).blur()
+    await userEvent.keyboard('/')
+    expect(location.pathname).toBe('/ask')
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveFocus()
+    })
+  })
+
+  it('opens and closes the menu used on small screens', async () => {
+    startServer()
+    openPage('/ask')
+    const menu = await button('Menu')
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(menu)
+    expect(menu).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Escape}')
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the first-visit guide closed once it has been closed', async () => {
+    startServer()
+    const { unmount } = openPage('/ask')
+    await userEvent.click(await button(/Got it/))
+    unmount()
+    openPage('/ask')
+    await screen.findByRole('textbox', { name: 'Your question' })
+    expect(screen.queryByText('First time here?')).not.toBeInTheDocument()
+  })
+
   it('has real addresses, page titles, and moves focus to the heading', async () => {
     startServer({
       'GET /api/answers': () =>

@@ -16,6 +16,8 @@ export interface Run {
   title: string
   /** The steps announced so far. The last one is happening now. */
   steps: string[]
+  /** The first query, once it's written. */
+  sql?: string
   checks: Check[]
   answer: Answer | null
   problem: Problem | null
@@ -27,6 +29,8 @@ function withEvent(run: Run, event: AnswerEvent): Run {
   switch (event.name) {
     case 'reading':
       return { ...run, steps: [...run.steps.filter((s) => s !== FIRST_STEP), event.data.step] }
+    case 'query':
+      return { ...run, sql: event.data.sql }
     case 'checks':
       return { ...run, checks: event.data.checks }
     case 'done':

@@ -28,9 +28,14 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_REVISION = "2026-05-20"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_SECOND_MODEL = "gemini-3.1-flash-lite"
+# Google points this name at a current model, so it still works when the ones above are retired.
+GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest"
 
 TIMEOUT = httpx.Timeout(10, connect=5)
 LONGEST_WAIT_SECONDS = 5.0
+# How long to leave a provider alone after it refused us, so that nobody waits for another no.
+PAUSE_SECONDS = 5 * 60
+WHOLE_GEMINI = "every Gemini model"
 
 type ShortText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)
@@ -172,14 +177,47 @@ class Ai:
         *,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        now: Callable[[], float] = time.monotonic,
+        adapts: bool = True,
     ) -> None:
+        """With `adapts`, a provider that refuses us is left alone for a while, and a retired
+        model is replaced. The benchmark turns it off, to measure exactly the models it names."""
         self._settings = settings
         self._http = httpx.Client(timeout=TIMEOUT, transport=transport)
         self._sleep = sleep
+        self._now = now
+        self._adapts = adapts
+        self._paused_until: dict[str, float] = {}
+        self._retired: set[str] = set()
 
     @property
     def configured(self) -> bool:
         return bool(self._settings.gemini_key) or self._has_backup
+
+    @property
+    def available(self) -> bool:
+        """False without a key, and while every provider we have is being left alone."""
+        gemini = bool(self._settings.gemini_key) and not self._is_paused(WHOLE_GEMINI)
+        models = self._models() + ([GEMINI_FALLBACK_MODEL] if self._retired else [])
+        return (gemini and not all(map(self._is_paused, models))) or (
+            self._has_backup and not self._is_paused(self._settings.backup_model)
+        )
+
+    def _is_paused(self, name: str) -> bool:
+        return self._paused_until.get(name, 0) > self._now()
+
+    def _pause_if_refused(self, model: str, error: _ProviderFailed, *, whole: str) -> None:
+        """A wrong key, a used-up quota or a retired model won't be better in a moment. Being
+        busy or slow might be, so those aren't paused. `whole` is what a wrong key stops."""
+        if not self._adapts:
+            return
+        status = _status(error)
+        if status in (401, 403) or _says_key_is_wrong(error):
+            self._paused_until[whole] = self._now() + PAUSE_SECONDS
+        elif status in (404, 429):
+            self._paused_until[model] = self._now() + PAUSE_SECONDS
+            if status == 404:
+                self._retired.add(model)
 
     @property
     def _has_backup(self) -> bool:
@@ -225,18 +263,25 @@ class Ai:
     def _ask(self, request: _Request, gemini_models: list[str]) -> Written:
         """Try each model, then the backup, then once more any model that was overloaded."""
         overloaded = []
-        for model in gemini_models if self._settings.gemini_key else []:
+        models = list(gemini_models) if self._settings.gemini_key else []
+        for model in models:
+            if not self._is_paused(WHOLE_GEMINI) and not self._is_paused(model):
+                try:
+                    return Written(self._ask_gemini(request, model), model)
+                except _ProviderFailed as error:
+                    _log_failure(model, error)
+                    self._pause_if_refused(model, error, whole=WHOLE_GEMINI)
+                    if _status(error) == 503:
+                        overloaded.append(model)
+            if model in self._retired and GEMINI_FALLBACK_MODEL not in models:
+                models.append(GEMINI_FALLBACK_MODEL)  # This loop gets to it last.
+        backup_model = self._settings.backup_model
+        if self._has_backup and not self._is_paused(backup_model):
             try:
-                return Written(self._ask_gemini(request, model), model)
+                return Written(self._ask_backup(request), backup_model)
             except _ProviderFailed as error:
-                _log_failure(model, error)
-                if _status(error) == 503:
-                    overloaded.append(model)
-        if self._has_backup:
-            try:
-                return Written(self._ask_backup(request), self._settings.backup_model)
-            except _ProviderFailed as error:
-                _log_failure(self._settings.backup_model, error)
+                _log_failure(backup_model, error)
+                self._pause_if_refused(backup_model, error, whole=backup_model)
         for model in overloaded:
             self._sleep(1)
             try:
@@ -314,6 +359,15 @@ class Ai:
 def _status(error: _ProviderFailed) -> int | None:
     cause = error.__cause__
     return cause.response.status_code if isinstance(cause, httpx.HTTPStatusError) else None
+
+
+def _says_key_is_wrong(error: _ProviderFailed) -> bool:
+    """Google answers a wrong or deleted key with 400, like any other bad request."""
+    cause = error.__cause__
+    if not isinstance(cause, httpx.HTTPStatusError) or cause.response.status_code != 400:
+        return False
+    text = cause.response.text.lower()
+    return "api_key_invalid" in text or "api key" in text
 
 
 def _log_failure(model: str, error: _ProviderFailed) -> None:

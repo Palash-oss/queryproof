@@ -116,6 +116,7 @@ export const verified: Answer = {
   kind: 'question',
   question: 'What are our total sales?',
   written_by: 'prewritten',
+  understood: null,
   outcome: 'answered',
   first: wrong,
   second: {
@@ -188,7 +189,7 @@ const evidence = result({ times_counted: 'number', id: 'number', status: 'text' 
 export function startServer(routes: Record<string, Reply> = {}) {
   const calls: Record<string, Call[]> = {}
   const all: Record<string, Reply> = {
-    'GET /api/status': () => Response.json({ ai_available: true, build_commit: null }),
+    'GET /api/status': () => Response.json({ ai_available: true, build_commit: null, max_upload_bytes: 4_000_000 }),
     'GET /api/datasets': () => Response.json([sampleShop]),
     'GET /api/datasets/:id/questions': () =>
       Response.json([

@@ -25,6 +25,8 @@ export interface Result {
 }
 
 export type Operator = '=' | '<>' | '<' | '<=' | '>' | '>='
+/** `during` takes a year or a month, such as 2026 or 2026-02. */
+export type MenuOperator = Operator | 'during'
 
 export interface Definition {
   id: string
@@ -77,7 +79,9 @@ export interface Answer {
   currency: string | null
   kind: 'question' | 'sql' | 'menu'
   question: string | null
-  written_by: 'ai' | 'prewritten' | 'person' | 'menu'
+  written_by: 'ai' | 'prewritten' | 'person' | 'menu' | 'rules'
+  /** How the question was read, when rules and not an AI wrote the query. */
+  understood: string | null
   outcome: 'answered' | 'unclear' | 'refused'
   first: Inspection | null
   second: SecondQuery | null
@@ -151,7 +155,10 @@ export interface MenuChoice {
   table: string
   column: string | null
   group: { table: string; column: string } | null
-  filter: { table: string; column: string; op: Operator; value: string | number } | null
+  filter: { table: string; column: string; op: MenuOperator; value: string | number } | null
+  /** Keeps only this many groups: the highest, or the lowest when `highest` is false. */
+  top?: number
+  highest?: boolean
 }
 
 export interface PastAnswer {
@@ -166,6 +173,8 @@ export interface PastAnswer {
 
 export interface Status {
   ai_available: boolean
+  /** The most that one upload may hold, after compression. */
+  max_upload_bytes: number
   build_commit: string | null
 }
 

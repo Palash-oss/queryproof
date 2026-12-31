@@ -8,7 +8,8 @@ from pydantic import BaseModel, TypeAdapter
 from queryproof.models import Inspection, Label, Result
 
 type Kind = Literal["question", "sql", "menu"]
-type WrittenBy = Literal["ai", "prewritten", "person", "menu"]
+# "rules" is a typed question read without AI, by `plain_questions`.
+type WrittenBy = Literal["ai", "prewritten", "person", "menu", "rules"]
 type Outcome = Literal["answered", "unclear", "refused"]
 
 
@@ -29,6 +30,8 @@ class Answer(BaseModel):
     kind: Kind
     question: str | None
     written_by: WrittenBy
+    # For "rules": how the question was read, such as "Total sales by customer city".
+    understood: str | None = None
     outcome: Outcome
     first: Inspection | None = None
     second: SecondQuery | None = None

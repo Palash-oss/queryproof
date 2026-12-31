@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+.scratch
+docs
+prototype
+backend/data
+backend/tests
+backend/benchmark
+backend/.venv
+frontend/node_modules
+frontend/dist
+frontend/e2e

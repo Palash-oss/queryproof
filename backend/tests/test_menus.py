@@ -252,6 +252,63 @@ def test_true_and_false_can_be_grouped_and_filtered(make: MakeDataset) -> None:
     assert answer(made, total | {"filter": paid | {"op": "=", "value": "true"}}) == [[12]]
 
 
+CITY = {"group": {"table": "customers", "column": "city"}}
+
+
+@pytest.mark.parametrize(
+    ("choice", "rows"),
+    [
+        (CITY | {"top": 1}, [[None, 40]]),
+        (CITY | {"top": 2}, [["Pune", 30], [None, 40]]),
+        (CITY | {"top": 1, "highest": False}, [["Pune", 30]]),  # Delhi has only a blank.
+        ({"group": {"table": "orders", "column": "placed"}, "top": 1}, [["2026-03", 40]]),
+        ({"group": {"table": "orders", "column": "placed"}, "top": 99}, 3),
+        (
+            {"filter": {"table": "orders", "column": "placed", "op": "during", "value": "2026-02"}},
+            [[20]],
+        ),
+        (
+            {"filter": {"table": "orders", "column": "placed", "op": "during", "value": 2026}},
+            [[70]],
+        ),
+        (
+            {"filter": {"table": "orders", "column": "placed", "op": "during", "value": "2025-12"}},
+            [[None]],
+        ),
+    ],
+)
+def test_the_highest_few_and_periods_by_hand(
+    make: MakeDataset, choice: dict[str, Any], rows: list[list[Any]] | int
+) -> None:
+    found = answer(shop(make), {"how": "total", "table": "orders", "column": "total"} | choice)
+
+    assert (len(found) if isinstance(rows, int) else found) == rows
+
+
+def test_level_groups_at_the_cut_make_the_two_queries_disagree(make: MakeDataset) -> None:
+    made = make(t="city,price\nPune,5\nDelhi,5\nGoa,1")
+    group = GroupChoice(table="t", column="city")
+    choice = MenuChoice(how="total", table="t", column="price", group=group, top=1)
+
+    assert not results_agree(*run_both(made, menus.build(made, [], choice)))
+    both = choice.model_copy(update={"top": 2})
+    assert results_agree(*run_both(made, menus.build(made, [], both)))
+
+
+def test_the_highest_few_can_pass_every_check(sample: Dataset) -> None:
+    choice = MenuChoice(
+        how="count",
+        table="orders",
+        group=GroupChoice(table="orders", column="status"),
+        filter=FilterChoice(table="orders", column="order_date", op="during", value="2026-02"),
+        top=1,
+    )
+    pair = menus.build(sample, SALES, choice)
+
+    assert {check.state for check in inspect(sample, pair.first_sql, SALES).checks} == {"fine"}
+    assert results_agree(*run_both(sample, pair))
+
+
 # --- Safety ---------------------------------------------------------------------------
 
 
@@ -274,6 +331,7 @@ def test_odd_names_and_values_are_quoted(make: MakeDataset) -> None:
         {"how": "total", "table": "orders", "column": "customer_id"},
         {"how": "total", "table": "orders", "column": 'total) FROM orders; --"'},
         {"how": "count", "table": "orders", "group": {"table": "orders", "column": "total"}},
+        {"how": "count", "table": "orders", "top": 3},
         {
             "how": "count",
             "table": "customers",
@@ -294,6 +352,10 @@ def test_odd_names_and_values_are_quoted(make: MakeDataset) -> None:
                 ("order_date", ">", "9999-12-31"),
                 ("status", ">", "a"),
                 ("status", "=", " "),
+                ("status", "during", "2026"),
+                ("order_date", "during", "2026-13"),
+                ("order_date", "during", "March"),
+                ("order_date", "during", "9999"),
             ]
         ),
     ],
@@ -350,6 +412,22 @@ def test_choices_that_are_not_on_the_menus(sample: Dataset, choice: dict[str, An
             },
             SALES,
             "Total sales, where order date is on or before 2026-03-31",
+        ),
+        (
+            {
+                "how": "total",
+                "column": "total",
+                "group": {"table": "customers", "column": "city"},
+                "filter": {
+                    "table": "orders",
+                    "column": "order_date",
+                    "op": "during",
+                    "value": "2026-02",
+                },
+                "top": 5,
+            },
+            SALES,
+            "Total sales by customer city, where order date is in February 2026, highest 5 only",
         ),
     ],
 )

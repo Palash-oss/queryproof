@@ -4,6 +4,7 @@ import { AnswerBody } from './AnswerBody'
 import { CheckLine } from './CheckLine'
 import { Mark } from './Mark'
 import { readAnswer, verdict } from './reading'
+import { Sql } from './Sql'
 
 export interface PaperActions {
   /** Puts SQL in the editor and checks it. */
@@ -18,12 +19,14 @@ interface Props {
   run: Run | null
   /** One sentence on what to do when there is no answer yet. */
   empty: string
+  /** More to show under that sentence. */
+  start?: ReactNode
   onRetry: () => void
   actions: PaperActions
 }
 
 /** The sheet that shows one answer, its checks and its evidence, from the first step on. */
-export function WorkingPaper({ run, empty, onRetry, actions }: Props) {
+export function WorkingPaper({ run, empty, start, onRetry, actions }: Props) {
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -32,6 +35,7 @@ export function WorkingPaper({ run, empty, onRetry, actions }: Props) {
       <section className="sheet" aria-label="Working paper">
         <div className="pad">
           <h2 className="blank">{empty}</h2>
+          {start}
         </div>
       </section>
     )
@@ -74,22 +78,29 @@ export function WorkingPaper({ run, empty, onRetry, actions }: Props) {
   } else {
     body = (
       <>
-        <div className="pad">
-          <p className="wait">{step}…</p>
-        </div>
-        <ul className="lines">
-          {steps.slice(0, -1).map((done, i) => (
-            <li key={i} className="fine step">
-              <span>
-                <Mark state="fine" words="Done" />
-              </span>
-              <p>{done}</p>
-            </li>
-          ))}
-          {checks.map((check, i) => (
-            <CheckLine key={`${check.id}${String(i)}`} {...check} evidence={null} />
-          ))}
-        </ul>
+        <ol className="lines making" aria-label="Steps so far">
+          {steps.map((words, i) => {
+            const isNow = i === steps.length - 1
+            return (
+              <li key={i} className={isNow ? 'step now' : 'fine step'}>
+                <span>{isNow ? <Pencil /> : <Mark state="fine" words="Done" />}</span>
+                <p className={isNow ? 'wait' : undefined}>{isNow ? `${words}…` : words}</p>
+              </li>
+            )
+          })}
+        </ol>
+        {run.sql !== undefined && (
+          <div className="pad making-sql">
+            <Sql text={run.sql} />
+          </div>
+        )}
+        {checks.length > 0 && (
+          <ul className="lines making" aria-label="Checks so far">
+            {checks.map((check, i) => (
+              <CheckLine key={`${check.id}${String(i)}`} {...check} evidence={null} />
+            ))}
+          </ul>
+        )}
       </>
     )
   }
@@ -101,11 +112,20 @@ export function WorkingPaper({ run, empty, onRetry, actions }: Props) {
           {run.title}
         </h2>
       </div>
-      <p className="hidden" role="status">
+      <p className="hidden" role="status" aria-label="Progress">
         {announcement(run, step)}
       </p>
       {body}
     </section>
+  )
+}
+
+/** The mark for the step being worked on: a circle being drawn. */
+function Pencil() {
+  return (
+    <svg className="mark now" viewBox="0 0 24 24" role="img" aria-label="Working on it">
+      <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />
+    </svg>
   )
 }
 

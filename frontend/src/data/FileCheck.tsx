@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { getFileCheck, getFileCheckEvidence, type Dataset, type FileFinding } from '../api'
 import { Failure } from '../Failure'
+import { formatNumber } from '../format'
 import { CheckLine } from '../paper/CheckLine'
 import { useEvidence } from '../paper/useEvidence'
 import { useDatasetLoad } from '../workspace'
@@ -33,6 +34,27 @@ export function FileCheck({ dataset }: { dataset: Dataset }) {
               : `${String(findings.length)} thing${findings.length === 1 ? '' : 's'} that could make a number wrong.`}
         </p>
       </div>
+      <dl className="particulars health">
+        <div>
+          <dt>Tables</dt>
+          <dd>{formatNumber(dataset.tables.length)}</dd>
+        </div>
+        <div>
+          <dt>Rows</dt>
+          <dd>{formatNumber(dataset.tables.reduce((sum, t) => sum + t.row_count, 0))}</dd>
+        </div>
+        <div>
+          <dt>Columns</dt>
+          <dd>{formatNumber(dataset.tables.reduce((sum, t) => sum + t.columns.length, 0))}</dd>
+        </div>
+        <div>
+          <dt>To look at</dt>
+          <dd className={findings?.length === 0 ? 'is-green' : findings ? 'is-red' : undefined}>
+            {findings === null ? '…' : formatNumber(findings.length)}
+          </dd>
+        </div>
+      </dl>
+      {findings === null && <div className="checking" />}
       {findings && findings.length > 0 && (
         <Findings
           key={JSON.stringify([dataset.id, dataset.tables])}

@@ -5,6 +5,7 @@ to the module that does the work.
 """
 
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -26,7 +27,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
-from queryproof import answerer, datasets, engine, menus, samples
+from queryproof import answerer, datasets, engine, hosting, menus, samples
 from queryproof.ai import Ai, AiSettings, message_to_copy
 from queryproof.answerer import Build, Helpers, PastedSql, Question
 from queryproof.answers import Answer, AnswerSummary, public
@@ -34,20 +35,23 @@ from queryproof.csv_files import MAX_FILE_BYTES
 from queryproof.datasets import MAX_FILES, ColumnProfile
 from queryproof.errors import AiCapReached, ApiError, Refused, explain
 from queryproof.guard import Guard, log_unexpected, set_up_logging
-from queryproof.library import Library
-from queryproof.limits import Limits, QuerySlots, RateLimiter, client_ip
+from queryproof.hosting import whole_number
+from queryproof.library import DEFAULT_STORED_MB, SWEEP_SECONDS, Library
+from queryproof.limits import Limits, QuerySlots, RateLimiter, SharedRateLimiter, client_ip
 from queryproof.menus import MenuChoice, MenuOptions
 from queryproof.models import CheckId, Dataset, Definition, Link, Result, Table
+from queryproof.plain_questions import NotUnderstood
 from queryproof.records import Records, StoredDataset, database_url
 
 log = logging.getLogger(__name__)
 
-SWEEP_SECONDS = 5 * 60
 DEFAULT_AI_DAILY_LIMIT = 200
 MAX_DEFINITIONS = 20
 MEGABYTE = 1024 * 1024
 # One upload in total: a file of the largest size, with a little room for a second.
-MAX_UPLOAD_BYTES = MAX_FILE_BYTES + 4 * MEGABYTE
+DEFAULT_UPLOAD_MB = MAX_FILE_BYTES // MEGABYTE + 4
+# Vercel itself refuses a request over 4.5 MB.
+VERCEL_UPLOAD_MB = 4
 BENCHMARK_FILE = Path(__file__).with_name("benchmark_results.json")
 
 
@@ -107,6 +111,12 @@ class AiMessage(BaseModel):
 class Status(BaseModel):
     ai_available: bool
     build_commit: str | None
+    # For one whole upload, as sent.
+    max_upload_bytes: int
+
+
+class Swept(BaseModel):
+    deleted: int
 
 
 class Health(BaseModel):
@@ -124,10 +134,12 @@ class Services:
     records: Records
     library: Library
     ai: Ai
-    limiter: RateLimiter
+    limiter: RateLimiter | SharedRateLimiter
     slots: QuerySlots
     ai_daily_limit: int
     trusted_proxies: int
+    max_upload_bytes: int
+    cron_secret: str
 
 
 class Page:
@@ -149,20 +161,29 @@ class Page:
 def create_app(*, ai: Ai | None = None, limits: Limits | None = None) -> FastAPI:
     """Tests pass their own AI and limits. Everything else comes from the environment."""
     set_up_logging()
-    data_dir = Path(os.environ.get("QUERYPROOF_DATA_DIR") or datasets.DEFAULT_DATA_DIR)
+    database = hosting.database_setting()
     records = Records(
-        database_url(os.environ.get("DATABASE_URL"), data_dir),
+        database_url(database, hosting.data_dir()),
         starting_definitions=samples.starting_definitions,
         sample_id=datasets.SAMPLE_ID,
     )
+    upload_mb = VERCEL_UPLOAD_MB if hosting.on_vercel() else DEFAULT_UPLOAD_MB
     services = Services(
         records=records,
-        library=Library(records),
+        library=Library(
+            records,
+            keep_files=bool(database),
+            most_stored=whole_number("STORED_FILES_MAX_MB", DEFAULT_STORED_MB) * MEGABYTE,
+        ),
         ai=ai or Ai(AiSettings.from_env()),
-        limiter=RateLimiter(limits),
+        limiter=SharedRateLimiter(records.count_action, limits)
+        if records.is_shared
+        else RateLimiter(limits),
         slots=QuerySlots(),
-        ai_daily_limit=_whole_number("AI_DAILY_LIMIT", DEFAULT_AI_DAILY_LIMIT),
-        trusted_proxies=_whole_number("TRUSTED_PROXY_COUNT", 0),
+        ai_daily_limit=whole_number("AI_DAILY_LIMIT", DEFAULT_AI_DAILY_LIMIT),
+        trusted_proxies=whole_number("TRUSTED_PROXY_COUNT", 0),
+        max_upload_bytes=whole_number("MAX_UPLOAD_MB", upload_mb) * MEGABYTE,
+        cron_secret=os.environ.get("CRON_SECRET", "").strip(),
     )
 
     @asynccontextmanager
@@ -180,11 +201,11 @@ def create_app(*, ai: Ai | None = None, limits: Limits | None = None) -> FastAPI
     app = FastAPI(title="QueryProof", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(
         Guard,
-        secure_cookies=os.environ.get("QUERYPROOF_SECURE_COOKIES") == "1",
-        upload_bytes=MAX_UPLOAD_BYTES,
+        secure_cookies=hosting.on_vercel() or os.environ.get("QUERYPROOF_SECURE_COOKIES") == "1",
+        upload_bytes=services.max_upload_bytes,
         other_bytes=MEGABYTE,
     )
-    _add_error_handlers(app)
+    _add_error_handlers(app, services.max_upload_bytes)
     _add_dataset_routes(app, services)
     _add_answer_routes(app, services)
     _add_other_routes(app, services)
@@ -375,11 +396,15 @@ def _add_answer_routes(app: FastAPI, services: Services) -> None:
             with services.slots.slot():
                 choice = _suggestions(dataset, saved).get(request.text)
             request = Build(choice) if choice else request
-        if services.ai.configured and answerer.needs_ai(dataset, request):
+        known = None
+        if isinstance(request, Question):
+            with services.slots.slot():
+                known = answerer.look_up(dataset, saved, request)
+        if isinstance(known, NotUnderstood) and services.ai.available:
             services.limiter.use("ai_question", visitor.session_id, visitor.ip)
-            if records.ai_calls_today() >= services.ai_daily_limit:
+            if records.ai_calls_today() >= services.ai_daily_limit and not known.closest:
                 raise AiCapReached
-        events = answerer.answer(dataset, saved, request, helpers)
+        events = answerer.answer(dataset, saved, request, helpers, known)
         # Starlette runs a plain generator in a worker thread, one step at a time. When the
         # browser leaves, it stops asking for steps, so no more queries or AI calls are made.
         return StreamingResponse(
@@ -427,8 +452,22 @@ def _add_answer_routes(app: FastAPI, services: Services) -> None:
 def _add_other_routes(app: FastAPI, services: Services) -> None:
     @app.get("/api/status")
     def status() -> Status:
-        commit = os.environ.get("BUILD_COMMIT") or os.environ.get("RENDER_GIT_COMMIT")
-        return Status(ai_available=services.ai.configured, build_commit=commit or None)
+        names = ("BUILD_COMMIT", "RENDER_GIT_COMMIT", "VERCEL_GIT_COMMIT_SHA")
+        return Status(
+            ai_available=services.ai.available,
+            build_commit=next((os.environ[name] for name in names if os.environ.get(name)), None),
+            max_upload_bytes=services.max_upload_bytes,
+        )
+
+    @app.get("/api/cron/sweep")
+    def sweep(request: Request) -> Swept:
+        """For a host that runs nothing between requests. It calls this once a day."""
+        sent = request.headers.get("authorization", "")
+        expected = f"Bearer {services.cron_secret}"
+        # Takes as long for a nearly right guess as for a wrong one.
+        if not services.cron_secret or not hmac.compare_digest(sent.encode(), expected.encode()):
+            raise HTTPException(404)
+        return Swept(deleted=services.library.sweep())
 
     @app.get("/api/benchmark")
     def benchmark() -> Any:
@@ -463,17 +502,23 @@ def _visitor(services: Services, action: str) -> Callable[[Request], Visitor]:
 
     def visitor(request: Request) -> Visitor:
         found = Visitor(
-            session_id=request.state.session_id,
-            ip=client_ip(
-                request.client.host if request.client else "unknown",
-                ",".join(request.headers.getlist("x-forwarded-for")),
-                services.trusted_proxies,
-            ),
+            session_id=request.state.session_id, ip=_address(request, services.trusted_proxies)
         )
         services.limiter.use(action, found.session_id, found.ip)
+        services.library.sweep_if_due()
         return found
 
     return visitor
+
+
+def _address(request: Request, trusted_proxies: int) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if hosting.on_vercel():
+        # Vercel sets these itself and drops what a visitor sends. Anywhere else, anyone could.
+        for name in ("x-vercel-forwarded-for", "x-real-ip"):
+            if value := request.headers.get(name):
+                return client_ip(value.split(",")[0].strip(), "", 0)
+    return client_ip(peer, ",".join(request.headers.getlist("x-forwarded-for")), trusted_proxies)
 
 
 def _stream(events: Iterator[answerer.Event], save: Callable[[Answer], None]) -> Iterator[str]:
@@ -583,19 +628,10 @@ def _no_evidence() -> Refused:
     )
 
 
-def _whole_number(name: str, default: int) -> int:
-    value = os.environ.get(name, "").strip()
-    return int(value) if value.isdigit() else default
-
-
 async def _keep_sweeping(library: Library) -> None:
     while True:
-        try:
-            await run_in_threadpool(library.sweep)
-        except Exception as error:
-            # The database may be back by the next time.
-            log.warning("sweep failed=%s", type(error).__name__)
         await asyncio.sleep(SWEEP_SECONDS)
+        await run_in_threadpool(library.sweep_if_due)
 
 
 class SinglePageSite(StaticFiles):
@@ -611,7 +647,7 @@ class SinglePageSite(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
-def _add_error_handlers(app: FastAPI) -> None:
+def _add_error_handlers(app: FastAPI, max_upload_bytes: int) -> None:
     """Give FastAPI's own errors our shape. `guard` does the same for every other error."""
 
     @app.exception_handler(RequestValidationError)
@@ -630,12 +666,15 @@ def _add_error_handlers(app: FastAPI) -> None:
         if error.status_code == 404:
             return _error(Refused(404, "not_found", "There's nothing here.", "Check the address."))
         if error.status_code == 413:
-            size = MAX_FILE_BYTES // MEGABYTE
+            if max_upload_bytes > MAX_FILE_BYTES:
+                most = f"A file can be up to {MAX_FILE_BYTES // MEGABYTE} MB."
+            else:
+                most = f"One upload can be up to {max_upload_bytes // MEGABYTE} MB."
             return _error(
                 Refused(
                     413,
                     "too_large",
-                    f"That's too big. A file can be up to {size} MB.",
+                    f"That's too big. {most}",
                     "Remove columns or rows you don't need, or add the files one at a time.",
                 )
             )

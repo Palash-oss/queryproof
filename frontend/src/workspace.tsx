@@ -23,6 +23,7 @@ import {
 import { count } from './format'
 import { navigate } from './router'
 import { useLoad, type Loaded } from './useLoad'
+import { pack, whyNotCsv } from './upload'
 import { useRun, type Runner } from './useRun'
 
 export const SAMPLE_ID = 'sample'
@@ -30,7 +31,6 @@ export const HOME_QUESTION = 'What are our total sales?'
 
 // Only the id is kept. The data itself never goes into browser storage.
 const STORAGE_KEY = 'queryproof.dataset'
-const MAX_BYTES = 20 * 1024 * 1024
 
 export interface Notice {
   text: string
@@ -56,6 +56,7 @@ interface Workspace {
   notice: Notice | null
   dismissNotice: () => void
   aiAvailable: boolean | null
+  buildCommit: string | null
   /** The answer on the Ask page. */
   main: Runner
   /** The live answer on the home page. */
@@ -160,21 +161,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const currentId = dataset?.id ?? SAMPLE_ID
+  const maxUpload = status.state === 'ready' ? status.value.max_upload_bytes : null
   const addFiles = useCallback(
     (files: File[]) => {
       if (files.length === 0) return
       navigate('/data')
-      const problem = files.map(whyNotReadable).find((p) => p !== null)
+      const problem = files.map(whyNotCsv).find((p) => p !== null)
       if (problem) {
         setNotice({ ...problem, isError: true })
         return
       }
       change(`Reading ${files.length === 1 ? (files[0]?.name ?? '') : count(files.length, 'file')}`, async () => {
-        const added = await uploadFiles(files, currentId === SAMPLE_ID ? null : currentId)
+        const packed = await pack(files, maxUpload)
+        const added = await uploadFiles(packed, currentId === SAMPLE_ID ? null : currentId)
         show(added, `Added ${count(files.length, 'file')}.`)
       })
     },
-    [change, currentId, setNotice, show],
+    [change, currentId, maxUpload, setNotice, show],
   )
 
   const openPractice = useCallback(() => {
@@ -234,6 +237,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     notice,
     dismissNotice,
     aiAvailable,
+    buildCommit: status.state === 'ready' ? status.value.build_commit : null,
     main,
     home,
     startHome,
@@ -243,19 +247,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setQuestion,
   }
   return <WorkspaceContext value={value}>{children}</WorkspaceContext>
-}
-
-function whyNotReadable(file: File): { text: string; fix: string } | null {
-  if (!/\.csv$/i.test(file.name)) {
-    return {
-      text: `${file.name} isn't a CSV file.`,
-      fix: 'In Excel or Google Sheets, save or download it as CSV, or paste the cells instead.',
-    }
-  }
-  if (file.size > MAX_BYTES) {
-    return { text: `${file.name} is over 20 MB.`, fix: 'Split it, or remove columns you don’t need.' }
-  }
-  return null
 }
 
 /** Loads something about the current dataset, and notices if the dataset has been deleted. */

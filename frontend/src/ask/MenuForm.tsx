@@ -1,5 +1,5 @@
 import { useState, type SyntheticEvent } from 'react'
-import { getMenus, type Measure, type MenuChoice, type MenuFilter, type Operator } from '../api'
+import { getMenus, type Measure, type MenuChoice, type MenuFilter, type MenuOperator } from '../api'
 import { Failure } from '../Failure'
 import { useDatasetLoad, useWorkspace } from '../workspace'
 
@@ -10,7 +10,7 @@ const HOW_WORDS: Record<Measure['how'], string> = {
 }
 const HOWS = ['total', 'average', 'count'] as const
 
-const COMPARE: Record<MenuFilter['type'], [Operator, string][]> = {
+const COMPARE: Record<MenuFilter['type'], [MenuOperator, string][]> = {
   text: [
     ['=', 'is'],
     ['<>', 'is not'],
@@ -23,11 +23,19 @@ const COMPARE: Record<MenuFilter['type'], [Operator, string][]> = {
     ['<', 'is below'],
   ],
   date: [
+    ['during', 'is in'],
     ['=', 'is'],
     ['>=', 'is on or after'],
     ['<=', 'is on or before'],
   ],
 }
+
+const LIMITS = [
+  { key: 'top 3', words: 'only the highest 3', top: 3, highest: true },
+  { key: 'top 5', words: 'only the highest 5', top: 5, highest: true },
+  { key: 'top 10', words: 'only the highest 10', top: 10, highest: true },
+  { key: 'low 5', words: 'only the lowest 5', top: 5, highest: false },
+]
 
 const keyOf = (item: { table: string; column: string | null }) =>
   JSON.stringify([item.table, item.column])
@@ -50,7 +58,8 @@ function Menus({ measures }: { measures: Measure[] }) {
   const [measureKey, setMeasureKey] = useState('')
   const [groupKey, setGroupKey] = useState('')
   const [filterKey, setFilterKey] = useState('')
-  const [op, setOp] = useState<Operator>('=')
+  const [op, setOp] = useState<MenuOperator>('=')
+  const [limitKey, setLimitKey] = useState('')
   const [value, setValue] = useState('')
   const [problem, setProblem] = useState('')
 
@@ -62,7 +71,8 @@ function Menus({ measures }: { measures: Measure[] }) {
   const group = measure?.groups.find((g) => keyOf(g) === groupKey)
   const filter = measure?.filters.find((f) => keyOf(f) === filterKey)
   const compare = filter ? COMPARE[filter.type] : []
-  const chosenOp = compare.some(([o]) => o === op) ? op : '='
+  const chosenOp = compare.some(([o]) => o === op) ? op : (compare[0]?.[0] ?? '=')
+  const limit = group && LIMITS.find((l) => l.key === limitKey)
 
   function submit(event: SyntheticEvent) {
     event.preventDefault()
@@ -74,6 +84,10 @@ function Menus({ measures }: { measures: Measure[] }) {
     }
     if (filter?.type === 'number' && !Number.isFinite(Number(typed))) {
       setProblem(`${capital(filter.words)} holds numbers, so the value must be a number.`)
+      return
+    }
+    if (chosenOp === 'during' && !/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(typed)) {
+      setProblem('Write a month such as 2026-02, or a year such as 2026.')
       return
     }
     setProblem('')
@@ -90,16 +104,18 @@ function Menus({ measures }: { measures: Measure[] }) {
             value: filter.type === 'number' ? Number(typed) : typed,
           }
         : null,
+      ...(limit && { top: limit.top, highest: limit.highest }),
     }
     const words = [
       how === 'count' ? 'Number of' : how === 'total' ? 'Total' : 'Average',
       measure.words,
       group ? `for each ${group.words}` : '',
+      limit ? `, ${limit.words}` : '',
       filter
         ? `where ${filter.words} ${compare.find(([o]) => o === chosenOp)?.[1] ?? ''} ${typed}`
         : '',
     ]
-    main.start({ dataset_id: dataset.id, build: choice }, words.filter(Boolean).join(' '))
+    main.start({ dataset_id: dataset.id, build: choice }, words.filter(Boolean).join(' ').replace(' ,', ','))
   }
 
   return (
@@ -121,7 +137,7 @@ function Menus({ measures }: { measures: Measure[] }) {
         </select>
       </label>
       <label>
-        {how === 'count' ? 'In' : 'Of'}
+        {how === 'count' ? 'in' : 'of'}
         <select
           className="field"
           value={measure ? keyOf(measure) : ''}
@@ -137,7 +153,7 @@ function Menus({ measures }: { measures: Measure[] }) {
         </select>
       </label>
       <label>
-        For each
+        for each
         <select
           className="field"
           value={group ? keyOf(group) : ''}
@@ -153,8 +169,27 @@ function Menus({ measures }: { measures: Measure[] }) {
           ))}
         </select>
       </label>
+      {group && (
+        <label>
+          showing
+          <select
+            className="field"
+            value={limit?.key ?? ''}
+            onChange={(event) => {
+              setLimitKey(event.target.value)
+            }}
+          >
+            <option value="">all of them</option>
+            {LIMITS.map((l) => (
+              <option key={l.key} value={l.key}>
+                {l.words}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
-        Only where
+        only where
         <select
           className="field"
           value={filter ? keyOf(filter) : ''}
@@ -179,7 +214,9 @@ function Menus({ measures }: { measures: Measure[] }) {
             aria-label="How to compare"
             value={chosenOp}
             onChange={(event) => {
-              setOp(event.target.value as Operator)
+              setOp(event.target.value as MenuOperator)
+              // A month and a day are written differently.
+              if (filter.type === 'date') setValue('')
             }}
           >
             {compare.map(([o, words]) => (
@@ -192,7 +229,8 @@ function Menus({ measures }: { measures: Measure[] }) {
             className="field"
             aria-label="Value"
             aria-invalid={problem !== ''}
-            type={filter.type === 'date' ? 'date' : 'text'}
+            type={chosenOp === 'during' ? 'month' : filter.type === 'date' ? 'date' : 'text'}
+            placeholder={chosenOp === 'during' ? '2026-02' : undefined}
             inputMode={filter.type === 'number' ? 'decimal' : undefined}
             list="menu-values"
             autoComplete="off"

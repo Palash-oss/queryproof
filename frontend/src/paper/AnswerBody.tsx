@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react'
-import { getEvidence, type Answer, type Correction, type Inspection } from '../api'
+import { getEvidence, type Answer, type Check, type Correction, type Inspection } from '../api'
+import { count } from '../format'
 import { CheckLine } from './CheckLine'
 import { Figure } from './Figure'
 import { Mark } from './Mark'
-import { readAnswer, verdict } from './reading'
+import { readAnswer } from './reading'
 import { ResultViews } from './ResultViews'
 import { Sql } from './Sql'
+import { Stamp } from './Stamp'
+import { download, toCsv } from './table'
 import { useEvidence } from './useEvidence'
 import type { PaperActions } from './WorkingPaper'
 
@@ -14,6 +17,7 @@ export function AnswerBody({ answer, actions }: { answer: Answer; actions: Paper
   if (answer.outcome === 'unclear') {
     return (
       <div className="pad">
+        <ReadAs answer={answer} />
         <p className="why">{answer.ask ?? answer.reason}</p>
         <div className="choices">
           {answer.choices.slice(0, 3).map((choice) => (
@@ -35,11 +39,16 @@ export function AnswerBody({ answer, actions }: { answer: Answer; actions: Paper
   if (answer.outcome === 'refused' || !answer.first) {
     return (
       <div className="pad">
-        <p className="verdict cant_answer">
-          <b>{verdict(answer)}</b>
-        </p>
-        <p className="why">{answer.reason}</p>
-        {answer.add !== null && <p className="asked">{answer.add}</p>}
+        <ReadAs answer={answer} />
+        <div className="verdict">
+          <Stamp answer={answer} />
+          <p className="why">{answer.reason}</p>
+        </div>
+        {answer.add !== null && (
+          <p className="to-add">
+            <strong>What to add</strong> {answer.add}
+          </p>
+        )}
       </div>
     )
   }
@@ -76,12 +85,14 @@ function Checked({
   return (
     <>
       <div className="pad pad-answer">
-        {!isStopped && number && <Figure answerId={answer.id} {...number} />}
-        <p className={`verdict ${answer.label ?? ''}`}>
-          <b>{verdict(answer)}</b>
-          {!isStopped && <span>{answer.reason}</span>}
-        </p>
-        {isStopped && <p className="why">{answer.reason}</p>}
+        <ReadAs answer={answer} />
+        <div className={number && !isStopped ? 'result-head' : 'result-head no-number'}>
+          {!isStopped && number && <Figure answerId={answer.id} {...number} />}
+          <div className="verdict">
+            <Stamp answer={answer} />
+            <p className={isStopped ? 'why' : undefined}>{answer.reason}</p>
+          </div>
+        </div>
         {isStopped && first.error !== null && !answer.reason.includes(first.error) && (
           <pre className="db-error">{first.error}</pre>
         )}
@@ -95,7 +106,6 @@ function Checked({
             The second query gave <strong>{secondNumber}</strong>.
           </p>
         )}
-        <Author answer={answer} />
         {!isStopped && !number && shown.result && (
           <ResultViews
             result={shown.result}
@@ -105,7 +115,34 @@ function Checked({
             currency={answer.currency}
           />
         )}
+        <div className="tools" role="group" aria-label="Keep or share this answer">
+          <button
+            type="button"
+            className="tool"
+            onClick={() => {
+              void print()
+            }}
+          >
+            Print or save as PDF
+          </button>
+          {!isStopped && shown.result && shown.result.rows.length > 0 && (
+            <button
+              type="button"
+              className="tool"
+              onClick={() => {
+                if (shown.result) download('queryproof-result.csv', toCsv(shown.result))
+              }}
+            >
+              Export CSV
+            </button>
+          )}
+          <CopyLink answerId={answer.id} />
+        </div>
       </div>
+      <Particulars answer={answer} />
+      {first.checks.length > 0 && (
+        <ChecksTitle checks={first.checks} />
+      )}
       {first.checks.length > 0 && (
         <ul className="lines" aria-label="Checks">
           {first.checks.map((check, i) => (
@@ -160,15 +197,6 @@ function Checked({
             >
               Edit this query
             </button>
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                void print()
-              }}
-            >
-              Print or save as PDF
-            </button>
           </p>
         </div>
       </details>
@@ -176,23 +204,96 @@ function Checked({
   )
 }
 
-/** Who wrote the query. Prewritten sample queries must never look as if an AI just wrote them. */
-function Author({ answer }: { answer: Answer }) {
-  switch (answer.written_by) {
+/** How the question was read when no AI was involved, so a wrong reading is easy to spot. */
+function ReadAs({ answer }: { answer: Answer }) {
+  if (answer.written_by !== 'rules' || !answer.understood) return null
+  return (
+    <p className="read-as">
+      Read as: <strong>{answer.understood.replace(/\.$/, '')}</strong>. No AI was used.
+    </p>
+  )
+}
+
+function ChecksTitle({ checks }: { checks: Check[] }) {
+  const wrong = checks.filter((c) => c.state === 'problem' || c.state === 'stopped').length
+  const unsure = checks.filter((c) => c.state === 'not_checked').length
+  const parts = [
+    count(checks.length, 'check'),
+    `${String(checks.length - wrong - unsure)} fine`,
+    wrong > 0 && count(wrong, 'problem'),
+    unsure > 0 && `${String(unsure)} not checked`,
+  ]
+  return <h3 className="checks-title">{parts.filter(Boolean).join(', ')}</h3>
+}
+
+/** Who did what, like the heading of an auditor's sheet. Prewritten sample queries must never
+    look as if an AI just wrote them. */
+function Particulars({ answer }: { answer: Answer }) {
+  return (
+    <dl className="particulars">
+      <div>
+        <dt>Data</dt>
+        <dd>{answer.dataset_name}</dd>
+      </div>
+      <div>
+        <dt>Query</dt>
+        <dd>{writer(answer)}</dd>
+      </div>
+      <div>
+        <dt>Number</dt>
+        <dd>
+          {answer.first?.result
+            ? 'Worked out by the database, not by an AI'
+            : 'None, because the query didn’t run'}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+function writer({ written_by, model }: Answer): string {
+  switch (written_by) {
     case 'prewritten':
-      return <p className="meta">This query was written in advance for the sample shop.</p>
+      return 'Written in advance for the sample shop'
     case 'menu':
-      return <p className="meta">Built from your menu choices, without AI.</p>
+      return 'Built from your menu choices, without AI'
+    case 'rules':
+      return 'Matched to a common question by rules, without AI'
     case 'ai':
-      return (
-        <p className="meta">
-          An AI wrote the query{answer.model !== null && ` (${answer.model})`}. The database worked
-          out the number.
-        </p>
-      )
+      return `An AI wrote it${model === null ? '' : ` (${model})`}`
     case 'person':
-      return null
+      return 'Pasted in to be checked'
   }
+}
+
+function CopyLink({ answerId }: { answerId: string }) {
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const address = `${location.origin}/answers/${encodeURIComponent(answerId)}`
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address)
+      setCopied('yes')
+    } catch {
+      setCopied('no')
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="tool"
+        onClick={() => {
+          void copy()
+        }}
+      >
+        {copied === 'yes' ? 'Link copied' : 'Copy link'}
+      </button>
+      <span role="status" className="tool-note">
+        {copied === 'yes' && 'It opens in this browser only. To share the answer, save it as a PDF.'}
+        {copied === 'no' && `Your browser blocked copying. The link is ${address}`}
+      </span>
+    </>
+  )
 }
 
 const SIGNS = { same: ' ', removed: '-', added: '+' }

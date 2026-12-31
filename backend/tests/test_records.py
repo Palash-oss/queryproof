@@ -1,4 +1,3 @@
-import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -6,13 +5,12 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-import sqlalchemy as sa
 
 from queryproof.answers import Answer
+from queryproof.limits import HOUR, Limit
 from queryproof.models import Check, Column, Dataset, Definition, Inspection, Link, Rule, Table
-from queryproof.records import DatasetGone, Records, database_url
+from queryproof.records import DatasetChanged, DatasetGone, Records, database_url
 
-POSTGRES = os.environ.get("TEST_DATABASE_URL")
 TABLES = [Table(name="t", row_count=3, columns=[Column(name="x", type="number")])]
 LINKS = [Link(table="t", column="x", to_table="u", to_column="id")]
 
@@ -34,21 +32,18 @@ def clock() -> Clock:
     return Clock()
 
 
-@pytest.fixture(params=["sqlite", "postgres"])
-def records(request: pytest.FixtureRequest, tmp_path: Path, clock: Clock) -> Iterator[Records]:
-    if request.param == "postgres" and not POSTGRES:
-        pytest.skip("TEST_DATABASE_URL isn't set")
-    url = database_url(POSTGRES if request.param == "postgres" else None, tmp_path)
-    if request.param == "postgres":
-        engine = sa.create_engine(url)
-        with engine.begin() as db:
-            db.execute(
-                sa.text("DROP TABLE IF EXISTS sessions, datasets, definitions, answers, ai_usage")
-            )
-        engine.dispose()
-    made = Records(
-        url, starting_definitions=lambda: [definition("sales")], sample_id="sample", now=clock
+def connect(address: str, clock: Clock) -> Records:
+    return Records(
+        database_url(address, Path()),
+        starting_definitions=lambda: [definition("sales")],
+        sample_id="sample",
+        now=clock,
     )
+
+
+@pytest.fixture
+def records(shared_database: str, clock: Clock) -> Iterator[Records]:
+    made = connect(shared_database, clock)
     made.create_tables()
     yield made
     made.close()
@@ -233,3 +228,69 @@ def test_old_sessions_are_forgotten(records: Records, clock: Clock) -> None:
 def test_database_addresses(scheme: str, tmp_path: Path) -> None:
     assert database_url(f"{scheme}://u:p@h/d", tmp_path) == "postgresql+psycopg://u:p@h/d"
     assert database_url("", tmp_path).startswith("sqlite:///")
+
+
+# --- Several servers with one database ------------------------------------------------
+
+
+def test_servers_that_start_together_can_all_make_the_tables(
+    shared_database: str, clock: Clock
+) -> None:
+    servers = [connect(shared_database, clock) for _ in range(8)]
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(Records.create_tables, servers))
+
+    add_dataset(servers[0])
+    assert len(servers[7].datasets("me")) == 1
+    for server in servers:
+        server.close()
+
+
+def test_a_kept_file_belongs_to_one_version_of_its_dataset(records: Records) -> None:
+    first = Dataset(id=str(uuid4()), name="shop", path=Path("data.duckdb"))
+    second = Dataset(id=first.id, name="shop", path=Path("data-2.duckdb"))
+    third = Dataset(id=first.id, name="shop", path=Path("data-3.duckdb"))
+    records.add_dataset("me", first, TABLES, LINKS, [], packed=b"one")
+    assert (records.dataset_file(first), records.stored_bytes()) == (b"one", 3)
+
+    records.update_dataset("me", second, TABLES, LINKS, [], replaces=first.path, packed=b"second")
+    assert (records.dataset_file(first), records.dataset_file(second)) == (None, b"second")
+    assert records.stored_bytes() == 6
+    with pytest.raises(DatasetChanged):
+        records.update_dataset("me", third, TABLES, LINKS, [], replaces=first.path, packed=b"3")
+    assert records.dataset_file(second) == b"second"
+
+    records.forget_dataset(first.id)
+    assert (records.dataset_file(second), records.stored_bytes()) == (None, 0)
+
+
+def test_actions_are_counted_for_all_servers_together(
+    records: Records, shared_database: str, clock: Clock
+) -> None:
+    other = connect(shared_database, clock)
+    mine = ("me", Limit("answer", 3, 60))
+    office = ("office", Limit("answer", 5, 60))
+    assert [server.count_action([mine, office]) for server in (records, other, records)] == [
+        None
+    ] * 3
+
+    clock.time += timedelta(seconds=20)
+    assert other.count_action([office, mine]) == 41
+    # That one wasn't counted for the office either, so there are two left.
+    results = [records.count_action([("you", mine[1]), office]) for _ in range(3)]
+    assert results == [None, None, 41]
+
+    clock.time += timedelta(seconds=40)
+    assert other.count_action([mine, office]) is None
+    other.close()
+
+
+def test_a_shared_limit_is_exact_when_everyone_comes_at_once(records: Records) -> None:
+    limits = [("a", Limit("answer", 100, HOUR)), ("b", Limit("answer", 5, HOUR))]
+    with ThreadPoolExecutor(8) as pool:
+        # Half of them name the two the other way round.
+        counted = list(
+            pool.map(lambda n: records.count_action(limits[:: 1 - 2 * (n % 2)]), range(20))
+        )
+
+    assert counted.count(None) == 5

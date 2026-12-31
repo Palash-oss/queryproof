@@ -1,4 +1,4 @@
-import type { Cell, Result } from '../api'
+import type { Cell, Column, Result } from '../api'
 
 export interface Sort {
   column: number
@@ -23,6 +23,31 @@ export function sortRows(rows: Cell[][], sort: Sort | null): Cell[][] {
         ? x - y
         : String(x).localeCompare(String(y), undefined, { numeric: true })
     return order * sort.direction
+  })
+}
+
+/** In double-count evidence, a joined table's columns are written as "i.price". */
+export const isJoined = (column: string) => column.includes('.')
+
+type Place = 'first' | 'middle' | 'last'
+export type Repeat = Place | `even-${Place}` | null
+
+/**
+ * Double-count evidence repeats a row's own values once for each match. This says where each such
+ * group starts and ends, so the table can bracket it. Null when the rows are some other evidence.
+ */
+export function findRepeats(columns: Column[], rows: Cell[][]): Repeat[] | null {
+  if (columns[0]?.name !== 'times_counted') return null
+  const own = columns.flatMap((column, i) => (isJoined(column.name) ? [] : [i]))
+  const keys = rows.map((row) => JSON.stringify(own.map((i) => row[i] ?? null)))
+  let group = 0
+  return keys.map((key, i): Repeat => {
+    const starts = key !== keys[i - 1]
+    const ends = key !== keys[i + 1]
+    if (starts) group++
+    if (starts && ends) return null
+    const place: Place = starts ? 'first' : ends ? 'last' : 'middle'
+    return group % 2 === 0 ? `even-${place}` : place
   })
 }
 

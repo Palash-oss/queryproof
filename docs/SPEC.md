@@ -52,6 +52,8 @@ QueryProof answers a question about a dataset, checks the query behind the answe
 
 ## How an answer is made
 
+A sample question has its queries written in advance. A common question is read by rules (see "Questions read without AI"). Everything else goes to the AI:
+
 ```
 question ─► AI: can this be answered? ─► no ─► Can't answer (reason + what to add)
                     │ unclear ─► ask one short question with 2–3 choices
@@ -113,6 +115,15 @@ Runs when data is added, before any question. Each finding has a sentence, count
 
 Menus for total, average or number of rows, then what to measure, how to group it, and one filter. Tables are linked when an id column clearly points to another table, or both share an id, code, number, email or phone column. When a link isn't clear, don't offer it. Active definitions are applied automatically. The second query must use a different structure from the first. Both go through every check.
 
+## Questions read without AI
+
+Rules turn common typed questions into a choice from the menus: "total sales by city", "how many orders were cancelled", "sales in February", "top 5 cities by sales". Both queries and every check follow as usual, and the answer says how the question was read.
+
+- Every word must be understood, and there must be one way to read the question. "Profit", "except", "not" and "last year" aren't understood, so the question goes to the AI.
+- A value is matched with the data itself, on our own server.
+- It never guesses between two meanings: "average sales per month", "sales by customer" when two customers share a name, or an amount across a join that repeats rows.
+- When the AI isn't available, offer up to 3 of the closest questions that can be answered. If there are none, say the AI isn't available.
+
 ## Test it page
 
 1. **Trick it:** six wrong queries on the sample shop, one click each. One of them fools it, and the page says so.
@@ -144,7 +155,7 @@ One adapter with two calls. Both return JSON checked against a schema.
 
 Send column names, types and definitions. **Do not send rows or cell values.** Tell people this. Treat column names and questions as untrusted text: whatever the AI returns still goes through the safety check.
 
-Set a timeout, retry once on a rate limit, then use the backup provider. If both are unavailable, say "The AI is busy. You can still check your own SQL," and keep that mode working. Cache answers for sample questions.
+Set a timeout, retry once on a rate limit, then use the backup provider. After a wrong key, a used-up quota or a retired model, leave that provider alone for 5 minutes, so that nobody waits for it. Replace a retired Gemini model with Google's current one. If both are unavailable, say "The AI is busy. You can still check your own SQL," and keep that mode working. Cache answers for sample questions.
 
 ## Architecture
 
@@ -163,6 +174,15 @@ Keep three deep modules with small interfaces:
 - **Checker** `inspect(dataset, sql, definitions) -> Inspection`. Knows nothing about AI or HTTP. It is the heart of the product and the main place to test.
 - **Answerer** `answer(dataset, question | sql) -> events`. Runs the steps above and picks the label.
 - **Datasets** Loads, describes, opens read-only and deletes datasets.
+
+## Running on several servers
+
+Hosts such as Vercel start and stop servers at will, and each has a disk of its own.
+
+- With `DATABASE_URL` set, each dataset's file is also kept in PostgreSQL, compressed. A server without the newest version fetches it. The kept files have a total limit, `STORED_FILES_MAX_MB`; when it's reached, new uploads are refused.
+- Every version of a file has a name of its own, and a change is saved only if the dataset is still at the version it started from. Two people adding files at once both succeed.
+- Rate limits are counted in PostgreSQL, in fixed windows, so someone can use up to twice a limit around the moment one window ends.
+- Expired datasets are deleted by requests now and then, by a timer where the server keeps running, and once a day through `/api/cron/sweep`. Nobody can open an expired dataset, even before it's deleted.
 
 ## API
 
@@ -195,7 +215,7 @@ Every read is filtered by session. An unknown id and someone else's id give the 
 
 - Open datasets read-only. In DuckDB turn off external access, then lock the configuration. Tested on DuckDB 2.0.1: this blocks reading files, writing files, attaching databases, installing extensions and turning access back on. Keep these as automated tests.
 - Set limits on time, memory, threads and returned rows. Defaults: 5 seconds, 512 MB, 2 threads, 1,000 rows. Stop the query when the time runs out.
-- Uploads: CSV only, 20 MB, 100 columns, up to 10 files per workspace. Say which way round ambiguous dates were read. In exports, neutralise text that a spreadsheet would run as a formula. Create storage names ourselves.
+- Uploads: CSV only, 20 MB per file after unpacking, 100 columns, up to 10 files per workspace. Say which way round ambiguous dates were read. In exports, neutralise text that a spreadsheet would run as a formula. Create storage names ourselves.
 - Run as a non-root user in the container. Keep each dataset in its own directory.
 - Session id in a secure, HTTP-only, same-site cookie.
 - Rate limit by session and by IP. Set a daily cap for AI calls that leaves room for the sample shop.

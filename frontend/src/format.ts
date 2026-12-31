@@ -50,17 +50,37 @@ export function count(n: number, one: string, many = `${one}s`): string {
   return `${formatNumber(n)} ${n === 1 ? one : many}`
 }
 
-export function formatTime(iso: string): string {
-  // SQLite drops the time zone. Without one, the API means UTC.
+/** SQLite drops the time zone. Without one, the API means UTC. */
+function readTime(iso: string): Date | null {
   const date = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function formatTime(iso: string): string {
+  return (
+    readTime(iso)?.toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }) ?? iso
+  )
+}
+
+/** "Today", or a date such as "30 December 2026". */
+export function formatDay(iso: string, now = new Date()): string {
+  const date = readTime(iso)
+  if (!date) return iso
+  if (date.toDateString() === now.toDateString()) return 'Today'
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+/** A plain date from the data, such as "2026-05-31", as "31 May 2026". */
+export function formatDate(day: string): string {
+  const date = new Date(`${day.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return day
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /** AI tools wrap SQL in ``` fences, often with a sentence around them. */

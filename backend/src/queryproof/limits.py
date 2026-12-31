@@ -1,5 +1,6 @@
 """Limits that keep one visitor from using everything."""
 
+import hashlib
 import ipaddress
 import threading
 import time
@@ -41,6 +42,18 @@ class Limits:
         Limit("read", 600, 60),
     )
 
+    def on(self, action: str, session_id: str, ip: str) -> list[tuple[tuple[str, str, str], Limit]]:
+        """The limits for one action, each with what to count it under."""
+        return [
+            ((action, kind, visitor), limit)
+            for kind, visitor, limits in (
+                ("session", session_id, self.per_session),
+                ("ip", ip, self.per_ip),
+            )
+            for limit in limits
+            if limit.action == action
+        ]
+
 
 class TooMany(Exception):
     def __init__(self, action: str, wait_seconds: int) -> None:
@@ -54,8 +67,8 @@ class ServerBusy(Exception):
 
 
 class RateLimiter:
-    """Remembers recent actions in memory, so a restart forgets them. The daily cap on AI calls
-    is what protects the quota, and `records` keeps that one."""
+    """Remembers recent actions in memory, so a restart forgets them. That suits one server.
+    The daily cap on AI calls is what protects the quota, and `records` keeps that one."""
 
     def __init__(
         self, limits: Limits | None = None, *, now: Callable[[], float] = time.monotonic
@@ -72,20 +85,13 @@ class RateLimiter:
         with self._lock:
             self._tidy(now)
             recent = []
-            for kind, visitor, limits in (
-                ("session", session_id, self._limits.per_session),
-                ("ip", ip, self._limits.per_ip),
-            ):
-                for limit in limits:
-                    if limit.action != action:
-                        continue
-                    key = (action, kind, visitor)
-                    times = self._times.setdefault(key, (limit.seconds, deque()))[1]
-                    while times and times[0] <= now - limit.seconds:
-                        times.popleft()
-                    if len(times) >= limit.count:
-                        raise TooMany(action, int(times[0] + limit.seconds - now) + 1)
-                    recent.append(times)
+            for key, limit in self._limits.on(action, session_id, ip):
+                times = self._times.setdefault(key, (limit.seconds, deque()))[1]
+                while times and times[0] <= now - limit.seconds:
+                    times.popleft()
+                if len(times) >= limit.count:
+                    raise TooMany(action, int(times[0] + limit.seconds - now) + 1)
+                recent.append(times)
             for times in recent:
                 times.append(now)
 
@@ -99,6 +105,32 @@ class RateLimiter:
             for key, (seconds, times) in self._times.items()
             if times and times[-1] > now - seconds
         }
+
+
+class SharedRateLimiter:
+    """Keeps the counts in the records database, so the limits hold when several servers run.
+
+    It counts in fixed windows: the first action starts one, and when it ends the count starts
+    again. That needs one small write for each action, instead of a list of every one.
+    """
+
+    def __init__(
+        self, count: Callable[[list[tuple[str, Limit]]], int | None], limits: Limits | None = None
+    ) -> None:
+        """`count` is `Records.count_action`."""
+        self._count = count
+        self._limits = limits or Limits()
+
+    def use(self, action: str, session_id: str, ip: str) -> None:
+        """Count one action, or raise TooMany and count nothing."""
+        # Only a hash of the address is stored.
+        named = [
+            (hashlib.sha256("|".join(key).encode()).hexdigest(), limit)
+            for key, limit in self._limits.on(action, session_id, ip)
+        ]
+        wait = self._count(named) if named else None
+        if wait is not None:
+            raise TooMany(action, wait)
 
 
 class QuerySlots:

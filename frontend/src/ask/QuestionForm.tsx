@@ -1,7 +1,11 @@
 import { useRef, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { getQuestions } from '../api'
 import { Failure } from '../Failure'
-import { useDatasetLoad, useWorkspace } from '../workspace'
+import { SAMPLE_ID, useDatasetLoad, useWorkspace } from '../workspace'
+import { FirstVisit } from './FirstVisit'
+
+/** The "/" key moves focus here. */
+export const QUESTION_BOX_ID = 'question'
 
 const plain = (text: string) =>
   text
@@ -46,8 +50,9 @@ export function QuestionForm() {
   }
 
   return (
-    <div onKeyDown={onArrow}>
+    <div className="question-form" onKeyDown={onArrow}>
       <form
+        className="bar"
         onSubmit={(event: SyntheticEvent) => {
           event.preventDefault()
           ask(question)
@@ -55,7 +60,9 @@ export function QuestionForm() {
       >
         <input
           ref={input}
+          id={QUESTION_BOX_ID}
           className="box"
+          aria-keyshortcuts="/"
           aria-label="Your question"
           placeholder="Ask in your own words"
           autoComplete="off"
@@ -65,25 +72,34 @@ export function QuestionForm() {
             setQuestion(event.target.value)
           }}
         />
-        <button className="button full" disabled={!dataset}>
+        <kbd aria-hidden="true" title="Press / to jump here">
+          /
+        </kbd>
+        <button className="button" disabled={!dataset}>
           Ask
         </button>
       </form>
-      {aiAvailable === false && (
-        <div className="note">
-          <p>
-            No AI is connected to this site right now, so it can&apos;t answer questions in your own
-            words. The suggested questions, Choose from menus and Check my SQL all work.
-          </p>
-        </div>
+      <div className="rail">
+        {dataset?.id === SAMPLE_ID && <FirstVisit />}
+        {aiAvailable === false && (
+          <div className="note">
+            <p>
+              No AI is connected right now. Common questions still work in your own words, such as
+              totals, averages and counts. So do the suggested questions, Choose from menus and Check
+              my SQL.
+            </p>
+          </div>
+        )}
+      {suggested.state === 'loading' && (
+        <p className="hint questions-wait">Finding questions to suggest…</p>
       )}
-      {suggested.state === 'loading' && <p className="hint">Finding questions to suggest…</p>}
       {suggested.state === 'failed' && (
         <Failure problem={suggested.problem} onRetry={suggested.retry} />
       )}
       {suggested.state === 'ready' && all.length === 0 && (
         <p className="hint">No suggestions for this data. Ask your own, or choose from menus.</p>
       )}
+      {all.length > 0 && <h2 className="rail-title">Try one of these</h2>}
       <ul className="questions" aria-label="Suggested questions" ref={list}>
         {shown.map((q) => (
           <li key={q}>
@@ -99,6 +115,7 @@ export function QuestionForm() {
           </li>
         ))}
       </ul>
+      </div>
     </div>
   )
 }

@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel
 
-from queryproof import checker, datasets, labels, menus, samples
+from queryproof import checker, datasets, labels, menus, plain_questions, samples
 from queryproof.ai import (
     Ai,
     AiUnavailable,
@@ -40,6 +40,7 @@ from queryproof.models import (
     Result,
     Table,
 )
+from queryproof.plain_questions import NotUnderstood, Understood
 
 
 @dataclass(frozen=True)
@@ -93,19 +94,41 @@ class Helpers:
     count_ai_call: Callable[[], None]
 
 
-def needs_ai(dataset: Dataset, request: Request) -> bool:
-    return isinstance(request, Question) and _prewritten(dataset, request) is None
+type Known = samples.SampleQuestion | Understood | NotUnderstood
+
+
+def look_up(dataset: Dataset, definitions: list[Definition], question: Question) -> Known:
+    """What is known about a question without AI. Only NotUnderstood still needs the AI."""
+    if dataset.id == datasets.SAMPLE_ID:
+        prewritten = samples.find(question.text, question.choice)
+        if prewritten is not None:
+            return prewritten
+    known = plain_questions.read(question.text, dataset, definitions)
+    if question.choice is None:
+        return known
+    # The person picked one of the questions offered instead. Any other choice is the AI's, and
+    # reading the question without it would ignore what they picked.
+    offered = known.closest if isinstance(known, NotUnderstood) else []
+    picked = next((one for one in offered if one.words == question.choice), None)
+    return picked or NotUnderstood(offered)
 
 
 def answer(
-    dataset: Dataset, definitions: list[Definition], request: Request, helpers: Helpers
+    dataset: Dataset,
+    definitions: list[Definition],
+    request: Request,
+    helpers: Helpers,
+    known: Known | None = None,
 ) -> Iterator[Event]:
+    """`known` is what `look_up` gave, when the caller has already looked. The benchmark gives
+    an empty NotUnderstood, so that the AI gets every question."""
     started = time.monotonic()
     inspect = _inspector(dataset, definitions, helpers)
     kind: Kind = "question"
     question: str | None = None
     written_by: WrittenBy = "ai"
     model: str | None = None
+    understood: str | None = None
 
     def done(*, label: Label | None, reason: str, **rest: Any) -> Event:
         return Event(
@@ -118,6 +141,7 @@ def answer(
                 kind=kind,
                 question=question,
                 written_by=written_by,
+                understood=understood,
                 model=model,
                 label=label,
                 reason=reason,
@@ -143,22 +167,34 @@ def answer(
             question, sql = pair.question, pair.first_sql
         case Question():
             question = request.text
-            found = _prewritten(dataset, request)
-            reply: WrittenQuery | Unclear | NotInData
-            if found is not None:
-                written_by = "prewritten"
-                yield _reading("Reading the question")
-                if isinstance(found, QueryPair):
-                    pair = found
-                reply = _as_reply(found)
-            else:
-                yield _reading("Writing the query")
-                if not helpers.ai.configured:
-                    raise AiNotConnected
+            yield _reading("Reading the question")
+            if known is None:
                 with helpers.query_slot():
-                    tables = datasets.describe(dataset)
-                writer = _AiWriter(helpers, tables, definitions, request)
-                reply, model = writer.first()
+                    known = look_up(dataset, definitions, request)
+            reply: WrittenQuery | Unclear | NotInData
+            if isinstance(known, NotUnderstood):
+                try:
+                    if not helpers.ai.configured:
+                        raise AiNotConnected
+                    yield _reading("Writing the query")
+                    with helpers.query_slot():
+                        tables = datasets.describe(dataset)
+                    writer = _AiWriter(helpers, tables, definitions, request)
+                    reply, model = writer.first()
+                except AiUnavailable:
+                    if not known.closest:
+                        raise
+                    written_by = "rules"
+                    yield done(**_offer_instead(known))
+                    return
+            elif isinstance(known, Understood):
+                written_by, understood, pair = "rules", known.words, known.pair
+                reply = _as_reply(pair)
+            else:
+                written_by = "prewritten"
+                if isinstance(known, QueryPair):
+                    pair = known
+                reply = _as_reply(known)
             if not isinstance(reply, WrittenQuery):
                 yield done(**_without_a_query(reply))
                 return
@@ -260,12 +296,6 @@ def _unreadable(inspection: Inspection) -> str | None:
     return next((text for text in findings if text.startswith(UNREADABLE)), None)
 
 
-def _prewritten(dataset: Dataset, question: Question) -> samples.SampleQuestion | None:
-    if dataset.id != datasets.SAMPLE_ID:
-        return None
-    return samples.find(question.text, question.choice)
-
-
 def _as_reply(found: samples.SampleQuestion) -> WrittenQuery | Unclear | NotInData:
     match found:
         case QueryPair():
@@ -291,6 +321,18 @@ def _without_a_query(reply: Unclear | NotInData) -> dict[str, Any]:
         "label": "cant_answer",
         "reason": reply.reason,
         "add": reply.add,
+    }
+
+
+def _offer_instead(known: NotUnderstood) -> dict[str, Any]:
+    one = len(known.closest) == 1
+    return {
+        "outcome": "unclear",
+        "label": None,
+        "reason": "This question needs the AI, and the AI isn't available right now.",
+        "ask": "I couldn't read that without the AI. "
+        + ("Did you mean this?" if one else "Did you mean one of these?"),
+        "choices": [offer.words for offer in known.closest],
     }
 
 

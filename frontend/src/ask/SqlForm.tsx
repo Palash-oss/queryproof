@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useState } from 'react'
 import { ColumnDialog } from '../data/ColumnDialog'
-import { formatNumber, TYPE_WORDS } from '../format'
+import { formatNumber } from '../format'
+import { TypeMark } from '../TypeMark'
 import { useWorkspace } from '../workspace'
 import { useCheckSql } from './usePaperActions'
 
@@ -23,7 +24,7 @@ export function SqlForm() {
   }
 
   return (
-    <>
+    <div className="rail">
       <div className="editor-box">
         <Suspense fallback={<p className="hint">Opening the editor…</p>}>
           <SqlEditor
@@ -47,6 +48,7 @@ export function SqlForm() {
           <p>Paste or write a query first.</p>
         </div>
       )}
+      <h2 className="rail-title">Tables you can use</h2>
       <div className="tables">
         {dataset.tables.map((table, i) => (
           <details key={table.name} open={dataset.tables.length === 1 || i === 1}>
@@ -65,7 +67,7 @@ export function SqlForm() {
                 }}
               >
                 {c.name}
-                <span>{TYPE_WORDS[c.type]}</span>
+                <TypeMark type={c.type} />
               </button>
             ))}
           </details>
@@ -88,7 +90,7 @@ export function SqlForm() {
           }}
         />
       )}
-    </>
+    </div>
   )
 }
 

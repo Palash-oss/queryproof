@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Result } from '../api'
 import { formatCell } from '../format'
-import { nextSort, sortRows, type Sort } from './table'
+import { findRepeats, isJoined, nextSort, sortRows, type Sort } from './table'
 import { usePrinting } from './usePrinting'
 
 const WINDOW_FROM = 200
@@ -25,6 +25,7 @@ export function DataTable({ result, label, sortable = true }: Props) {
   const printing = usePrinting()
   const { columns } = result
   const rows = useMemo(() => sortRows(result.rows, sort), [result.rows, sort])
+  const repeats = useMemo(() => findRepeats(columns, rows), [columns, rows])
 
   if (rows.length === 0) return <p className="slip empty">No rows.</p>
 
@@ -99,7 +100,12 @@ export function DataTable({ result, label, sortable = true }: Props) {
           {rows.slice(from, to).map((row, i) => {
             const index = from + i
             return (
-              <tr key={index} data-row={index} aria-rowindex={index + 2}>
+              <tr
+                key={index}
+                data-row={index}
+                data-repeat={repeats?.[index] ?? undefined}
+                aria-rowindex={index + 2}
+              >
                 <td className="row-number">{index + 1}</td>
                 {columns.map((column, c) => {
                   const value = row[c] ?? null
@@ -107,7 +113,14 @@ export function DataTable({ result, label, sortable = true }: Props) {
                   return (
                     <td
                       key={c}
-                      className={column.type === 'number' ? 'right' : undefined}
+                      className={
+                        [
+                          column.type === 'number' && 'right',
+                          repeats !== null && !isJoined(column.name) && 'owner',
+                        ]
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
                       title={text.length > 30 ? text : undefined}
                     >
                       {value === null ? <span className="blank-cell">blank</span> : text}

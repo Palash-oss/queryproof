@@ -50,36 +50,17 @@ function Editor({ dataset }: { dataset: Dataset }) {
 
   return (
     <>
-      <div className="paper tight" role="region" aria-label="Definitions" tabIndex={0}>
-        <table className="grid plain">
-          <thead>
-            <tr>
-              <th scope="col">Word</th>
-              <th scope="col">Adds up</th>
-              <th scope="col">Only rows where</th>
-              <th scope="col">On</th>
-              <th scope="col">
-                <span className="hidden">Delete</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {definitions.length === 0 && (
-              <tr>
-                <td colSpan={5}>No definitions yet. Add one below.</td>
-              </tr>
-            )}
+      <section className="sheet words" aria-label="Definitions">
+        {definitions.length === 0 ? (
+          <div className="pad">
+            <h2 className="blank">No definitions yet.</h2>
+            <p>Without one, a query is only checked for mistakes, not for what you meant.</p>
+          </div>
+        ) : (
+          <ul>
             {definitions.map((d) => (
-              <tr key={d.id}>
-                <td title={d.word}>{d.word}</td>
-                <td>
-                  {d.table}.{d.column}
-                </td>
-                <td>
-                  {d.rule.column} {OPERATOR_WORDS[d.rule.op]}{' '}
-                  {typeof d.rule.value === 'string' ? `“${d.rule.value}”` : d.rule.value}
-                </td>
-                <td>
+              <li key={d.id} className={d.on ? undefined : 'off'}>
+                <label className="switch">
                   <input
                     type="checkbox"
                     aria-label={`Use ${d.word}`}
@@ -90,24 +71,34 @@ function Editor({ dataset }: { dataset: Dataset }) {
                       void save(definitions.map((x) => (x.id === d.id ? { ...x, on } : x)))
                     }}
                   />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="link"
-                    disabled={saving}
-                    onClick={() => {
-                      void save(definitions.filter((x) => x.id !== d.id))
-                    }}
-                  >
-                    Delete <span className="hidden">{d.word}</span>
-                  </button>
-                </td>
-              </tr>
+                </label>
+                <div>
+                  <h2>{d.word}</h2>
+                  <p>
+                    means{' '}
+                    <b>
+                      {d.table}.{d.column}
+                    </b>
+                    , counting only rows where <b>{d.rule.column}</b> {OPERATOR_WORDS[d.rule.op]}{' '}
+                    <b>{typeof d.rule.value === 'string' ? `“${d.rule.value}”` : d.rule.value}</b>.
+                  </p>
+                  <small>{d.on ? 'In use' : 'Switched off, so nothing is checked against it'}</small>
+                </div>
+                <button
+                  type="button"
+                  className="link"
+                  disabled={saving}
+                  onClick={() => {
+                    void save(definitions.filter((x) => x.id !== d.id))
+                  }}
+                >
+                  Delete <span className="hidden">{d.word}</span>
+                </button>
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        )}
+      </section>
       {problem && (
         <div className="note error" role="alert">
           <p>
@@ -200,13 +191,14 @@ function AddForm({ dataset, saving, onAdd }: AddProps) {
 
   return (
     <form
-      className="form"
+      className="form manila"
       noValidate
-      aria-label="Add a definition"
+      aria-labelledby="add-definition"
       onSubmit={(event) => {
         void submit(event)
       }}
     >
+      <h2 id="add-definition">Add a definition</h2>
       <label>
         Word
         <input

@@ -1,12 +1,14 @@
 """Menus: builds a question and its two queries from choices, without AI."""
 
+import calendar
 import math
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 import duckdb
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from queryproof import datasets, engine
 from queryproof.models import Column, Dataset, Definition, Link, QueryPair, Rule, Table
@@ -25,7 +27,8 @@ from queryproof.naming import (
 MAX_VALUES = 50
 
 type How = Literal["total", "average", "count"]
-type Op = Literal["=", "<>", "<", "<=", ">", ">="]
+# "during" is for dates only. Its value is a year or a month, such as 2026 or 2026-02.
+type Op = Literal["=", "<>", "<", "<=", ">", ">=", "during"]
 
 
 class MenuGroup(BaseModel):
@@ -74,6 +77,9 @@ class MenuChoice(BaseModel):
     column: str | None = None
     group: GroupChoice | None = None
     filter: FilterChoice | None = None
+    # Keep only this many groups: the highest ones, or the lowest.
+    top: Annotated[int, Field(ge=1, le=100)] | None = None
+    highest: bool = True
 
 
 class BadChoice(Exception):
@@ -120,6 +126,13 @@ def build(dataset: Dataset, definitions: list[Definition], choice: MenuChoice) -
     with engine.connect(dataset) as db:
         tables = datasets.read_tables(db)
         links = datasets.find_links(db, tables)
+    return write(tables, links, definitions, choice)
+
+
+def write(
+    tables: list[Table], links: list[Link], definitions: list[Definition], choice: MenuChoice
+) -> QueryPair:
+    """`build` for tables and links that are already known."""
     plan = _plan({table.name: table for table in tables}, links, definitions, choice)
     return QueryPair(
         question=_question(plan),
@@ -213,6 +226,8 @@ class _Plan:
     filter_link: Link | None
     op: Op
     value: str | int | float | bool
+    top: int | None
+    highest: bool
 
 
 def _plan(
@@ -245,6 +260,8 @@ def _plan(
         group, group_link = find(choice.group.column, choice.group.table)
         if not _can_group(group):
             raise _not_on_the_menu(f"{group.name} as a group")
+    if choice.top and not choice.group:
+        raise BadChoice("Only groups can be cut to the highest or lowest few.", "Choose a group.")
     value: str | int | float | bool = ""
     if choice.filter:
         filter_column, filter_link = find(choice.filter.column, choice.filter.table)
@@ -268,6 +285,8 @@ def _plan(
         filter_link=filter_link,
         op=choice.filter.op if choice.filter else "=",
         value=value,
+        top=choice.top,
+        highest=choice.highest,
     )
 
 
@@ -283,6 +302,14 @@ def _value(column: Column, choice: FilterChoice) -> str | int | float | bool:
             f"{words} can only be compared with “is” or “is not”.", "Choose one of those two."
         )
     text = str(choice.value).strip()
+    if choice.op == "during":
+        month = re.fullmatch(r"(?!0000)[0-9]{4}(-(0[1-9]|1[0-2]))?", text)
+        if column.type != "date" or not month or text.startswith("9999"):
+            raise BadChoice(
+                f"{words} can't be compared with a year or a month like that.",
+                "Use a date column, and write the month like 2026-01.",
+            )
+        return text
     match column.type:
         case "yes_no":
             if text.lower() not in ("true", "false"):
@@ -356,7 +383,12 @@ def _first_query(plan: _Plan) -> str:
         label = quote_name(_group_label(plan))
         lines[0] = f"SELECT {group} AS {label}, {measure} AS {name}"
         lines.append(f"GROUP BY {group}")
-        lines.append(f"ORDER BY {label}" if plan.group.type == "date" else f"ORDER BY {name} DESC")
+        if plan.top:
+            lines.append(f"ORDER BY {name} {_direction(plan)}, {label}\nLIMIT {plan.top}")
+        elif plan.group.type == "date":
+            lines.append(f"ORDER BY {label}")
+        else:
+            lines.append(f"ORDER BY {name} DESC")
     return "\n".join(lines)
 
 
@@ -416,7 +448,18 @@ def _second_query(plan: _Plan) -> str:
         label = quote_name(_group_label(plan))
         lines[0] = f"SELECT picked.picked_group AS {label}, {measure} AS {_result_name(plan)}"
         lines.append("GROUP BY picked.picked_group")
+        if plan.top:
+            # When groups are level at the cut, this keeps other ones than the first query does.
+            # Then the two disagree and nobody is told that an arbitrary choice was Verified.
+            lines.append(
+                f"ORDER BY {_result_name(plan)} {_direction(plan)}, {label} DESC NULLS FIRST"
+                f"\nLIMIT {plan.top}"
+            )
     return "\n".join(lines)
+
+
+def _direction(plan: _Plan) -> str:
+    return "DESC" if plan.highest else "ASC"
 
 
 def _repeating_link(plan: _Plan) -> Link | None:
@@ -448,11 +491,23 @@ def _filter_condition(plan: _Plan, table: str | None) -> str:
     name = plan.filter.name
     if plan.filter.type == "date":
         column = quote_name(name) if table is None else f"{table}.{quote_name(name)}"
+        if plan.op == "during":
+            start, end = _period(str(plan.value))
+            return f"{column} >= DATE '{start}' AND {column} < DATE '{end}'"
         return _date_condition(column, plan.op, date.fromisoformat(str(plan.value)))
     return _condition(table, name, plan.op, plan.value)
 
 
-def _date_condition(column: str, op: Op, day: date) -> str:
+def _period(value: str) -> tuple[date, date]:
+    """The first day of a year or month, and the first day after it."""
+    year = int(value[:4])
+    if len(value) == 4:
+        return date(year, 1, 1), date(year + 1, 1, 1)
+    month = int(value[5:])
+    return date(year, month, 1), date(year + month // 12, month % 12 + 1, 1)
+
+
+def _date_condition(column: str, op: str, day: date) -> str:
     """Compares whole days, also when the column holds times."""
     start = f"DATE '{day.isoformat()}'"
     end = f"DATE '{(day + timedelta(days=1)).isoformat()}'"
@@ -509,7 +564,7 @@ def _column_words(table: Table, other: Table, column: str) -> str:
 _OP_WORDS = {"=": "is", "<>": "is not", "<": "is below", "<=": "is at most"}
 _OP_WORDS |= {">": "is above", ">=": "is at least"}
 _DATE_WORDS = {"<": "is before", "<=": "is on or before"}
-_DATE_WORDS |= {">": "is after", ">=": "is on or after"}
+_DATE_WORDS |= {">": "is after", ">=": "is on or after", "during": "is in"}
 
 
 def _question(plan: _Plan) -> str:
@@ -535,8 +590,13 @@ def _question(plan: _Plan) -> str:
         words = _OP_WORDS | (_DATE_WORDS if plan.filter.type == "date" else {})
         value = str(plan.value).lower() if isinstance(plan.value, bool) else str(plan.value)
         value = value if len(value) <= 60 else value[:59] + "…"
+        if plan.op == "during" and len(value) > 4:
+            value = f"{calendar.month_name[int(value[5:])]} {value[:4]}"
         name = _said(plan, plan.filter_table, plan.filter.name)
         text += f", where {name} {words[plan.op]} {value}"
+    if plan.top:
+        which = "highest" if plan.highest else "lowest"
+        text += f", {which} only" if plan.top == 1 else f", {which} {plan.top} only"
     return text
 
 

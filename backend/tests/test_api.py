@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
@@ -42,17 +43,6 @@ class WritingAi(Ai):
 
 
 type Start = Callable[..., TestClient]
-
-
-@pytest.fixture(autouse=True)
-def nothing_from_outside(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in (
-        *("GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_SECOND_MODEL"),
-        *("BACKUP_AI_URL", "BACKUP_AI_KEY", "BACKUP_AI_MODEL", "AI_DAILY_LIMIT"),
-        *("DATABASE_URL", "QUERYPROOF_SECURE_COOKIES", "TRUSTED_PROXY_COUNT"),
-        *("BUILD_COMMIT", "RENDER_GIT_COMMIT"),
-    ):
-        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -132,7 +122,7 @@ def test_the_stream_of_a_sample_question(client: TestClient) -> None:
     assert set(done) == {
         *("id", "dataset_id", "dataset_name", "currency", "kind", "question", "written_by"),
         *("outcome", "first", "second", "label", "reason", "ask", "choices", "add", "model"),
-        *("ms", "created_at"),
+        *("ms", "created_at", "understood"),
     }
     assert done["label"] == "verified"
     assert done["first"]["correction"]["inspection"]["result"]["rows"] == [[832054]]
@@ -188,14 +178,66 @@ def test_the_unclear_question_and_its_choice(client: TestClient) -> None:
 
 
 def test_a_question_without_ai_ends_in_an_error_event(client: TestClient) -> None:
-    body = {"dataset_id": "sample", "question": "How many customers live in Pune?"}
+    body = {"dataset_id": "sample", "question": "Who won the league?"}
     found = events(client.post("/api/answers", json=body))
 
     assert [name for name, _ in found] == ["reading", "error"]
     assert found[-1][1]["code"] == "ai_unavailable"
     assert "isn't connected" in found[-1][1]["message"]
-    assert client.get("/api/status").json() == {"ai_available": False, "build_commit": None}
+    assert client.get("/api/status").json() == {
+        "ai_available": False,
+        "build_commit": None,
+        "max_upload_bytes": 24 * 1024 * 1024,
+    }
     assert ask(client, MY_SQL)["label"] == "checks_passed"
+
+
+def test_a_common_question_is_answered_without_ai(client: TestClient) -> None:
+    body = {"dataset_id": "sample", "question": "How many orders were cancelled?"}
+    done = ask(client, body)
+
+    assert (done["kind"], done["written_by"], done["model"]) == ("question", "rules", None)
+    assert done["understood"] == "Number of orders, where status is cancelled"
+    assert (done["outcome"], done["label"]) == ("answered", "verified")
+    assert client.get(f"/api/answers/{done['id']}").json() == done
+
+
+def test_without_ai_close_questions_are_offered_and_can_be_picked(client: TestClient) -> None:
+    body = {"dataset_id": "sample", "question": "How many customers live in Pune?"}
+    unclear = ask(client, body)
+
+    assert (unclear["outcome"], unclear["written_by"]) == ("unclear", "rules")
+    assert (unclear["label"], unclear["understood"]) == (None, None)
+    assert "without the AI" in unclear["ask"]
+    assert "Number of customers, where city is Pune" in unclear["choices"]
+    for choice in unclear["choices"]:
+        picked = ask(client, body | {"choice": choice})
+        assert (picked["outcome"], picked["understood"]) == ("answered", choice)
+        assert picked["question"] == body["question"]
+
+
+def test_a_refused_key_shows_in_the_status_and_costs_no_ai_questions(
+    start: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(400, json={"error": {"message": "API key not valid. sk-1"}})
+
+    ai = Ai(AiSettings(gemini_key="sk-1"), transport=httpx.MockTransport(refuse))
+    limits = Limits(per_session=(Limit("ai_question", 1, 60),), per_ip=())
+    client = start(ai=ai, limits=limits)
+    assert client.get("/api/status").json()["ai_available"] is True
+
+    body = {"dataset_id": "sample", "question": "Who won the league?"}
+    for _ in range(3):
+        response = client.post("/api/answers", json=body)
+        assert events(response)[-1][1]["code"] == "ai_unavailable"
+        assert "sk-1" not in response.text
+    assert len(sent) == 1
+    assert client.get("/api/status").json()["ai_available"] is False
+    assert ask(client, body | {"question": "sales by city please"})["written_by"] == "rules"
 
 
 def test_a_question_with_ai(start: Start) -> None:
@@ -214,6 +256,8 @@ def test_the_daily_ai_cap(start: Start, monkeypatch: pytest.MonkeyPatch) -> None
     ai = WritingAi()
     restarted = start(ai=ai)
     assert_error(restarted.post("/api/answers", json=body), 429, "ai_limit_reached")
+    close = ask(restarted, body | {"question": "Profit by city"})
+    assert (close["outcome"], close["written_by"]) == ("unclear", "rules")
     assert ai.calls == 0
     assert ask(restarted, TOTAL_SALES)["label"] == "verified"
 
@@ -415,7 +459,8 @@ def test_bad_uploads(client: TestClient) -> None:
 def test_an_upload_that_is_too_big_is_stopped_while_reading(
     start: Start, monkeypatch: pytest.MonkeyPatch, says_length: bool
 ) -> None:
-    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 100_000)
+    monkeypatch.setattr(api, "MEGABYTE", 1000)
+    monkeypatch.setenv("MAX_UPLOAD_MB", "100")
     client = start()
     head = (
         b'--x\r\nContent-Disposition: form-data; name="files"; filename="a.csv"\r\n'

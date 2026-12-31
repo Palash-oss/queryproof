@@ -14,13 +14,17 @@ from typing import Any
 from uuid import uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql, sqlite
 
 from queryproof.answers import Answer, AnswerSummary
+from queryproof.limits import Limit
 from queryproof.models import Dataset, Definition, Link, Rule, Table
 
 KEEP_DATASETS_FOR = timedelta(hours=24)
 KEEP_SESSIONS_FOR = timedelta(days=30)
 HISTORY_LENGTH = 100
+# Any number, as long as nothing else in the database locks the same one.
+MAKING_TABLES = 7_300_111
 
 _tables = sa.MetaData()
 
@@ -99,6 +103,27 @@ ai_usage = sa.Table(
 )
 
 
+# Each dataset's DuckDB file, for hosts whose servers don't share a disk or keep one.
+dataset_files = sa.Table(
+    "dataset_files",
+    _tables,
+    sa.Column("dataset_id", sa.String(36), primary_key=True),
+    # The file's own name, which is new for every version of the dataset.
+    sa.Column("name", sa.String(60), nullable=False),
+    sa.Column("size", sa.BigInteger, nullable=False),
+    sa.Column("data", sa.LargeBinary, nullable=False),
+)
+
+# How often each visitor did something, when several servers have to share the count.
+recent_actions = sa.Table(
+    "recent_actions",
+    _tables,
+    sa.Column("key", sa.String(64), primary_key=True),
+    sa.Column("count", sa.Integer, nullable=False),
+    sa.Column("ends_at", sa.DateTime(timezone=True), nullable=False, index=True),
+)
+
+
 @dataclass(frozen=True)
 class StoredDataset:
     dataset: Dataset
@@ -110,6 +135,10 @@ class StoredDataset:
 
 class DatasetGone(Exception):
     """The dataset was deleted while something about it was being saved."""
+
+
+class DatasetChanged(Exception):
+    """Another request, perhaps on another server, changed the dataset first."""
 
 
 class Records:
@@ -135,8 +164,19 @@ class Records:
                 return
             if self._db.dialect.name == "sqlite" and self._db.url.database:
                 Path(self._db.url.database).parent.mkdir(parents=True, exist_ok=True)
-            _tables.create_all(self._db)
+            with self._db.begin() as db:
+                # One small question on a normal start, when the tables are already there.
+                if not set(_tables.tables) <= set(sa.inspect(db).get_table_names()):
+                    if self.is_shared:
+                        # Two servers starting together take turns. The second finds them made.
+                        db.execute(sa.select(sa.func.pg_advisory_xact_lock(MAKING_TABLES)))
+                    _tables.create_all(db)
             self._ready = True
+
+    @property
+    def is_shared(self) -> bool:
+        """True when several servers can use these records at once."""
+        return self._db.dialect.name == "postgresql"
 
     @contextmanager
     def _begin(self) -> Iterator[sa.Connection]:
@@ -157,7 +197,10 @@ class Records:
         tables: list[Table],
         links: list[Link],
         notes: list[str],
+        *,
+        packed: bytes | None = None,
     ) -> StoredDataset:
+        """`packed` is the dataset's file, when the records have to keep that too."""
         now = self._now()
         stored = StoredDataset(dataset, tables, links, notes, now + KEEP_DATASETS_FOR)
         with self._begin() as db:
@@ -171,6 +214,8 @@ class Records:
                     **_dataset_values(stored),
                 )
             )
+            if packed is not None:
+                _keep_file(db, dataset, packed)
         return stored
 
     def update_dataset(
@@ -180,20 +225,59 @@ class Records:
         tables: list[Table],
         links: list[Link],
         notes: list[str],
+        *,
+        replaces: Path | None = None,
+        packed: bytes | None = None,
     ) -> StoredDataset | None:
-        """Save what changed after adding files. It is still deleted at the same time."""
+        """Save what changed after adding files. It is still deleted at the same time.
+
+        `replaces` is the file the change started from. If the dataset has moved on since, this
+        raises DatasetChanged, so that two people's added files can't overwrite each other.
+        """
         found = self.dataset(session_id, dataset.id)
         if found is None:
             return None
         stored = StoredDataset(dataset, tables, links, notes, found.delete_at)
         with self._begin() as db:
-            changed = db.execute(
-                datasets.update()
+            # The lock makes other changes and a delete wait until this one is finished.
+            path = db.execute(
+                sa.select(datasets.c.path)
                 .where(datasets.c.id == dataset.id, datasets.c.session_id == session_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if path is None:
+                return None
+            if replaces is not None and Path(path).name != replaces.name:
+                raise DatasetChanged
+            db.execute(
+                datasets.update()
+                .where(datasets.c.id == dataset.id)
                 .values(**_dataset_values(stored))
             )
-            updated = changed.rowcount > 0
-        return stored if updated else None
+            if packed is not None:
+                _keep_file(db, dataset, packed)
+        return stored
+
+    def dataset_file(self, dataset: Dataset) -> bytes | None:
+        """What was saved as `packed`, for exactly this version of the dataset."""
+        with self._begin() as db:
+            return db.execute(
+                sa.select(dataset_files.c.data).where(
+                    dataset_files.c.dataset_id == dataset.id,
+                    dataset_files.c.name == dataset.path.name,
+                )
+            ).scalar_one_or_none()
+
+    def stored_bytes(self) -> int:
+        """How much room all the kept files take."""
+        with self._begin() as db:
+            total = db.execute(sa.select(sa.func.sum(dataset_files.c.size))).scalar_one()
+        return int(total or 0)
+
+    def known_datasets(self, ids: list[str]) -> set[str]:
+        """Which of these are still recorded, whoever owns them. Never tell a visitor."""
+        with self._begin() as db:
+            return set(db.execute(sa.select(datasets.c.id).where(datasets.c.id.in_(ids))).scalars())
 
     def dataset(self, session_id: str, dataset_id: str) -> StoredDataset | None:
         """None for an unknown id, someone else's, and one past its delete time."""
@@ -223,6 +307,7 @@ class Records:
             db.execute(datasets.delete().where(datasets.c.id == dataset_id))
             db.execute(definitions.delete().where(definitions.c.dataset_id == dataset_id))
             db.execute(answers.delete().where(answers.c.dataset_id == dataset_id))
+            db.execute(dataset_files.delete().where(dataset_files.c.dataset_id == dataset_id))
 
     def expired_datasets(self) -> list[Dataset]:
         with self._begin() as db:
@@ -243,6 +328,7 @@ class Records:
                 )
             has_datasets = sa.exists().where(datasets.c.session_id == sessions.c.id)
             db.execute(sessions.delete().where(sessions.c.id.in_(old), ~has_datasets))
+            db.execute(recent_actions.delete().where(recent_actions.c.ends_at <= self._now()))
 
     # Definitions
 
@@ -393,6 +479,38 @@ class Records:
             with self._begin() as db:
                 return bool(db.execute(add_one).rowcount)
 
+    # Limits shared between servers
+
+    def count_action(self, limits: list[tuple[str, Limit]]) -> int | None:
+        """Count one action under each key. When that is over a limit, nothing is counted and
+        this gives the seconds to wait."""
+        now = self._now()
+        insert = postgresql.insert if self.is_shared else sqlite.insert
+        # Always in the same order, so two requests can't each hold what the other waits for.
+        rows = [
+            {"key": key, "count": 1, "ends_at": now + timedelta(seconds=limit.seconds)}
+            for key, limit in sorted(limits, key=lambda pair: pair[0])
+        ]
+        new = insert(recent_actions).values(rows)
+        is_over = recent_actions.c.ends_at <= now
+        statement = new.on_conflict_do_update(
+            index_elements=[recent_actions.c.key],
+            set_={
+                "count": sa.case((is_over, 1), else_=recent_actions.c.count + 1),
+                "ends_at": sa.case((is_over, new.excluded.ends_at), else_=recent_actions.c.ends_at),
+            },
+        ).returning(recent_actions.c.key, recent_actions.c.count, recent_actions.c.ends_at)
+        allowed = {key: limit.count for key, limit in limits}
+        with self._begin() as db:
+            waits = [
+                int((_utc(row.ends_at) - now).total_seconds()) + 1
+                for row in db.execute(statement).all()
+                if row[1] > allowed[row.key]
+            ]
+            if waits:
+                db.rollback()
+        return max(waits, default=None)
+
     def _today(self) -> date:
         return self._now().date()
 
@@ -438,7 +556,20 @@ def database_url(value: str | None, data_dir: Path) -> str:
 def _engine(url: str) -> sa.Engine:
     # hide_parameters keeps questions and cell values out of error messages.
     if not url.startswith("sqlite"):
-        return sa.create_engine(url, hide_parameters=True, pool_pre_ping=True, pool_size=5)
+        return sa.create_engine(
+            url,
+            hide_parameters=True,
+            # Few connections, because many small servers can share one database. The database
+            # or its host closes idle ones, so each is tried before use.
+            pool_size=3,
+            max_overflow=5,
+            pool_pre_ping=True,
+            pool_use_lifo=True,
+            pool_recycle=300,
+            # Hosts put a pooler in front that gives each transaction any connection, and a
+            # prepared statement lives in only one of them.
+            connect_args={"prepare_threshold": None, "connect_timeout": 10},
+        )
 
     engine = sa.create_engine(url, hide_parameters=True, connect_args={"timeout": 30})
 
@@ -458,6 +589,15 @@ def _engine(url: str) -> sa.Engine:
 def _has_session(db: sa.Connection, session_id: str) -> bool:
     found = db.execute(sa.select(sessions.c.id).where(sessions.c.id == session_id))
     return found.one_or_none() is not None
+
+
+def _keep_file(db: sa.Connection, dataset: Dataset, packed: bytes) -> None:
+    db.execute(dataset_files.delete().where(dataset_files.c.dataset_id == dataset.id))
+    db.execute(
+        dataset_files.insert().values(
+            dataset_id=dataset.id, name=dataset.path.name, size=len(packed), data=packed
+        )
+    )
 
 
 def _insert_definitions(

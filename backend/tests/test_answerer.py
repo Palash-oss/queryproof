@@ -22,6 +22,7 @@ from queryproof.answers import Answer
 from queryproof.errors import AiCapReached
 from queryproof.menus import MenuChoice
 from queryproof.models import Dataset, Definition, Table
+from queryproof.plain_questions import NotUnderstood
 
 GOOD = "SELECT SUM(o.total) AS sales FROM orders o WHERE o.status <> 'cancelled'"
 ALSO_GOOD = (
@@ -318,3 +319,69 @@ def test_with_no_definitions_the_dataset_is_taken_as_it_is(sample: Dataset) -> N
     _, done = run(sample, PastedSql("SELECT SUM(total) AS s FROM orders"), definitions=[])
 
     assert done.label == "checks_passed"
+
+
+# --- Common questions, read without AI ------------------------------------------------
+
+
+def test_a_common_question_never_reaches_the_ai(sample: Dataset) -> None:
+    ai = FakeAi(second=GOOD)
+    events, done = run(sample, Question("total sales by city"), ai)
+
+    assert names(events) == ["query", "checks", "second", "done"]
+    assert (done.kind, done.written_by, done.model) == ("question", "rules", None)
+    assert (done.question, done.understood) == (
+        "total sales by city",
+        "Total sales by customer city",
+    )
+    assert done.second and done.second.agrees
+    # "Mumbai" is also spelled "mumbai" in the sample shop, and the checks still say so.
+    assert done.label == "check_this"
+    assert ai.told == []
+
+
+def test_the_ai_gets_what_the_rules_cannot_read(sample: Dataset) -> None:
+    ai = FakeAi(GOOD, second=ALSO_GOOD)
+    _, done = run(sample, Question("total sales excluding refunds"), ai)
+
+    assert (done.written_by, done.understood) == ("ai", None)
+    assert len(ai.told) == 2
+
+
+@pytest.mark.parametrize("failure", [None, AiUnavailable(), AiCapReached()])
+def test_without_the_ai_the_closest_questions_are_offered(
+    sample: Dataset, failure: Exception | None
+) -> None:
+    asked = Question("total sales excluding Pune")
+    ai = FakeAi(failure, second=GOOD) if failure else None
+    events, done = run(sample, asked, ai)
+
+    assert names(events) == ["done"]
+    assert (done.outcome, done.label, done.written_by) == ("unclear", None, "rules")
+    assert done.ask and "without the AI" in done.ask
+    assert 1 <= len(done.choices) <= 3
+
+    # Picking one needs no AI, also when it has come back.
+    ai = FakeAi(second=GOOD)
+    for choice in done.choices:
+        _, picked = run(sample, Question(asked.text, choice), ai)
+        assert (picked.outcome, picked.understood) == ("answered", choice)
+    assert ai.told == []
+
+
+def test_a_choice_the_ai_offered_goes_back_to_the_ai(sample: Dataset) -> None:
+    ai = FakeAi(GOOD, second=ALSO_GOOD)
+    _, done = run(sample, Question("total sales by city", choice="Only delivered"), ai)
+
+    assert done.written_by == "ai"
+    assert all("Only delivered" in told for _, told in ai.told)
+
+
+def test_the_benchmark_can_send_every_question_to_the_ai(sample: Dataset) -> None:
+    helpers = Helpers(
+        ai=FakeAi(GOOD, second=ALSO_GOOD), query_slot=nullcontext, count_ai_call=lambda: None
+    )
+    asked = Question("total sales by city")
+    last = list(answer(sample, [], asked, helpers, known=NotUnderstood()))[-1].data
+
+    assert isinstance(last, Answer) and last.written_by == "ai"

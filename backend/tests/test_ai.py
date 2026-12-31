@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from queryproof.ai import (
+    GEMINI_FALLBACK_MODEL,
     GEMINI_MODEL,
     Ai,
     AiSettings,
@@ -292,3 +293,118 @@ def test_the_message_to_copy_has_names_and_types_only() -> None:
 )
 def test_code_fences(text: str) -> None:
     assert strip_code_fence(text) == "SELECT 1"
+
+
+# --- When a provider refuses us -------------------------------------------------------
+
+WRONG_KEY = {"error": {"code": 400, "details": [{"reason": "API_KEY_INVALID"}]}}
+
+
+class Clock:
+    time = 1000.0
+
+    def __call__(self) -> float:
+        return self.time
+
+
+def adapting(provider: FakeProvider, clock: Clock, **settings: str) -> Ai:
+    chosen = {"gemini_key": "k", "gemini_second_model": "other"} | settings
+    return Ai(
+        AiSettings(**chosen),
+        transport=httpx.MockTransport(provider),
+        sleep=provider.waits.append,
+        now=clock,
+    )
+
+
+@pytest.mark.parametrize(
+    "refusal", [httpx.Response(401), httpx.Response(403), httpx.Response(400, json=WRONG_KEY)]
+)
+def test_a_wrong_key_is_not_tried_again_for_five_minutes(refusal: httpx.Response) -> None:
+    clock = Clock()
+    provider = FakeProvider(refusal, gemini(QUERY))
+    ai = adapting(provider, clock)
+    assert ai.available
+
+    for _ in range(3):
+        with pytest.raises(AiUnavailable):
+            ai.write_query(SCHEMA, [], "Total?")
+    assert len(provider.requests) == 1  # The second model has the same key.
+    assert ai.configured and not ai.available
+
+    clock.time += 5 * 60
+    assert ai.available
+    assert ai.write_query(SCHEMA, [], "Total?").model == GEMINI_MODEL
+
+
+def test_another_bad_request_is_not_taken_for_a_wrong_key() -> None:
+    provider = FakeProvider(httpx.Response(400, json={"error": {"message": "schema"}}))
+    ai = adapting(provider, Clock(), gemini_second_model="")
+    with pytest.raises(AiUnavailable):
+        ai.write_query(SCHEMA, [], "Total?")
+
+    assert ai.available
+
+
+def test_a_used_up_quota_pauses_only_that_model() -> None:
+    used_up = httpx.Response(429, json={"error": {"code": "quota_exceeded", "message": ""}})
+    provider = FakeProvider(used_up, gemini(QUERY), gemini(QUERY))
+    ai = adapting(provider, Clock())
+
+    assert ai.write_query(SCHEMA, [], "Total?").model == "other"
+    assert ai.write_query(SCHEMA, [], "Total?").model == "other"
+    assert ai.available
+    assert len(provider.requests) == 3
+
+
+def test_retired_models_are_replaced_by_the_current_one() -> None:
+    provider = FakeProvider(
+        httpx.Response(404), httpx.Response(404), gemini(QUERY), gemini(QUERY), httpx.Response(401)
+    )
+    ai = adapting(provider, Clock())
+
+    for _ in range(2):
+        assert ai.write_query(SCHEMA, [], "Total?").model == GEMINI_FALLBACK_MODEL
+    assert len(provider.requests) == 4
+    assert ai.available
+    with pytest.raises(AiUnavailable):
+        ai.write_query(SCHEMA, [], "Total?")
+    assert not ai.available
+
+
+def test_a_wrong_key_still_leaves_the_backup() -> None:
+    provider = FakeProvider(httpx.Response(403), backup(QUERY), backup(QUERY), httpx.Response(401))
+    ai = adapting(provider, Clock(), **BACKUP)
+
+    assert [ai.write_query(SCHEMA, [], "Total?").model for _ in range(2)] == ["small", "small"]
+    assert ai.available
+    with pytest.raises(AiUnavailable):
+        ai.write_query(SCHEMA, [], "Total?")
+    assert not ai.available
+
+
+def test_being_busy_is_not_a_refusal() -> None:
+    provider = FakeProvider(
+        *(httpx.ReadTimeout("slow"), httpx.Response(500)),
+        *(httpx.ReadTimeout("slow"), httpx.Response(500)),
+    )
+    ai = adapting(provider, Clock())
+    for _ in range(2):
+        with pytest.raises(AiUnavailable):
+            ai.write_query(SCHEMA, [], "Total?")
+
+    assert ai.available and len(provider.requests) == 4
+
+
+def test_the_benchmark_can_turn_this_off() -> None:
+    provider = FakeProvider(httpx.Response(404), httpx.Response(404))
+    ai = Ai(
+        AiSettings(gemini_key="k", gemini_second_model=""),
+        transport=httpx.MockTransport(provider),
+        adapts=False,
+    )
+    for _ in range(2):
+        with pytest.raises(AiUnavailable):
+            ai.write_query(SCHEMA, [], "Total?")
+
+    assert len(provider.requests) == 2 and ai.available

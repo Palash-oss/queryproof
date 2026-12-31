@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { getPreview, type Table } from '../api'
+import { useState, type ReactNode } from 'react'
+import { getPreview, type Dataset, type Table } from '../api'
 import { AddFilesButton, PasteButton } from '../data/AddData'
 import { ColumnDialog } from '../data/ColumnDialog'
 import { FileCheck } from '../data/FileCheck'
@@ -7,46 +7,49 @@ import { Failure } from '../Failure'
 import { count, formatTime } from '../format'
 import { DataTable } from '../paper/DataTable'
 import { usePage } from '../router'
+import { TypeMark } from '../TypeMark'
 import { SAMPLE_ID, useDatasetLoad, useWorkspace } from '../workspace'
 import { NeedsDataset } from './NeedsDataset'
 
 export function Data() {
   usePage('Data')
   const { datasets, dataset, select, deleteCurrent, busy } = useWorkspace()
-  const isSample = dataset?.id === SAMPLE_ID
+  const isSample = dataset === null || dataset.id === SAMPLE_ID
   const others =
     datasets.state === 'ready' ? datasets.value.filter((d) => d.id !== dataset?.id) : []
 
   return (
     <div className="page">
       <div className="page-title">
-        <h1 tabIndex={-1}>Data</h1>
-        <AddFilesButton words="Add CSV" />
-        <PasteButton words="Paste a table" />
-        {others.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className="button quiet"
-            disabled={busy !== null}
-            onClick={() => {
-              select(d.id)
-            }}
-          >
-            {d.id === SAMPLE_ID ? 'Back to the sample shop' : `Open ${d.name}`}
-          </button>
-        ))}
+        <div>
+          <h1 tabIndex={-1}>Data</h1>
+          <p className="sub">
+            {isSample
+              ? 'You are looking at the sample shop, an invented home-goods business. Add your own files to use them instead.'
+              : 'Choose a column to look inside it. Add more files to use them together.'}
+          </p>
+        </div>
+        <AddBox isSample={isSample}>
+          {others.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              className="link"
+              disabled={busy !== null}
+              onClick={() => {
+                select(d.id)
+              }}
+            >
+              {d.id === SAMPLE_ID ? 'Back to the sample shop' : `Open ${d.name}`}
+            </button>
+          ))}
+        </AddBox>
       </div>
-      <p className="sub">
-        {isSample
-          ? 'An invented home-goods shop. Add your own files to replace it, or drop them anywhere on the page.'
-          : 'Choose a column to look inside it. Add more files to use them together, or drop them anywhere on the page.'}
-      </p>
       <NeedsDataset>
         {dataset && (
           <>
             {dataset.delete_at !== null && (
-              <div className="note">
+              <div className="note manila">
                 <p>
                   Your files are deleted on <strong>{formatTime(dataset.delete_at)}</strong>, with
                   every answer about them.
@@ -62,6 +65,7 @@ export function Data() {
               </div>
             )}
             <FileCheck dataset={dataset} />
+            <Links links={dataset.links} />
             {dataset.tables.map((table) => (
               <TablePreview key={`${dataset.id} ${table.name}`} table={table} />
             ))}
@@ -72,13 +76,68 @@ export function Data() {
   )
 }
 
+/** Where files go in: dropped, picked or pasted. */
+function AddBox({ isSample, children }: { isSample: boolean; children: ReactNode }) {
+  const { busy } = useWorkspace()
+  const [isOver, setIsOver] = useState(false)
+  return (
+    <section
+      className={isOver ? 'add-box over' : 'add-box'}
+      aria-labelledby="add-box"
+      aria-busy={busy !== null}
+      onDragOver={() => {
+        setIsOver(true)
+      }}
+      onDragLeave={() => {
+        setIsOver(false)
+      }}
+      onDrop={() => {
+        // The page itself takes the files, wherever they land.
+        setIsOver(false)
+      }}
+    >
+      <h2 id="add-box">
+        {busy !== null ? `${busy}…` : isSample ? 'Drop your CSV files here' : 'Drop more files here'}
+      </h2>
+      <p>CSV, up to 20 MB each. They are deleted after 24 hours.</p>
+      <div className="buttons">
+        <AddFilesButton words="Add CSV" />
+        <PasteButton words="Paste a table" />
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function Links({ links }: { links: Dataset['links'] }) {
+  if (links.length === 0) return null
+  return (
+    <section className="links" aria-labelledby="links">
+      <h2 id="links">How the tables connect</h2>
+      <ul>
+        {links.map((l) => (
+          <li key={`${l.table}.${l.column} ${l.to_table}.${l.to_column}`}>
+            <code>
+              {l.table}.{l.column}
+            </code>{' '}
+            points to{' '}
+            <code>
+              {l.to_table}.{l.to_column}
+            </code>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function TablePreview({ table }: { table: Table }) {
   const preview = useDatasetLoad(JSON.stringify(['preview', table.name]), (id, signal) =>
     getPreview(id, table.name, signal),
   )
   const [column, setColumn] = useState<string | null>(null)
   return (
-    <section className="paper">
+    <section className="paper table-paper">
       <h2>
         {table.name} <span>{count(table.row_count, 'row')}</span>
       </h2>
@@ -91,7 +150,7 @@ function TablePreview({ table }: { table: Table }) {
               setColumn(c.name)
             }}
           >
-            {c.name}
+            {c.name} <TypeMark type={c.type} short />
           </button>
         ))}
       </div>

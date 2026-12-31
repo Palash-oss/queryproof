@@ -5,8 +5,10 @@ column's type keeps the whole column as text, and a choice between two readings 
 """
 
 import csv
+import gzip
 import io
 import re
+import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -52,6 +54,7 @@ class CsvTable:
 def read_csv(filename: str, data: bytes, taken_names: set[str]) -> CsvTable:
     """Read one file. The table gets a name that isn't taken yet."""
     filename = _short(re.split(r"[/\\]", filename)[-1].strip() or "Your file")
+    filename, data = _unzipped(filename, data)
     _refuse_other_files(filename, data)
     text, notes = _decode(filename, data)
     header, rows, row_numbers = _split(filename, text)
@@ -107,6 +110,23 @@ CURRENCY_COMMENT = "currency:"
 
 
 # --- From bytes to rows ---------------------------------------------------------------
+
+
+def _unzipped(filename: str, data: bytes) -> tuple[str, bytes]:
+    """The browser sends files gzipped, because hosts limit how big a request can be.
+
+    Stops just past the size limit: a tiny file can unpack to many gigabytes.
+    """
+    name = re.sub(r"\.gz$", "", filename, flags=re.IGNORECASE) or filename
+    if not data.startswith(b"\x1f\x8b"):
+        return name, data
+    try:
+        with gzip.open(io.BytesIO(data)) as file:
+            return name, file.read(MAX_FILE_BYTES + 1)
+    except (OSError, EOFError, zlib.error) as error:
+        raise BadFile(
+            f"{filename} couldn't be unpacked. It may be damaged.", "Add the CSV file itself."
+        ) from error
 
 
 def _refuse_other_files(filename: str, data: bytes) -> None:

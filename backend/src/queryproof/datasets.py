@@ -1,22 +1,23 @@
 """Datasets: creates, describes, links and deletes datasets. Reads go through `engine`."""
 
-import os
 import re
 import shutil
 import tempfile
 import threading
 import time
+import zlib
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 import duckdb
 from pydantic import BaseModel
 
-from queryproof import engine
+from queryproof import engine, hosting
 from queryproof.csv_files import (
     CURRENCY_COMMENT,
     BadFile,
@@ -32,16 +33,19 @@ __all__ = [
     *("MAX_COLUMNS", "MAX_FILES", "MAX_FILE_BYTES", "PREVIEW_ROWS", "SAMPLE_ID"),
     *("BadFile", "ColumnProfile", "CommonValue", "DatasetUnavailable", "LoadedFiles"),
     *("UnknownColumn", "add_files", "column_profile", "create", "delete", "describe"),
-    *("find_links", "links", "locate", "preview", "read_tables", "sample"),
+    *("discard_file", "find_links", "forget_copies", "links", "locate", "pack", "preview"),
+    *("read_tables", "replaced", "sample", "unpack"),
 ]
 
 SAMPLE_ID = "sample"
 MAX_FILES = 10
 PREVIEW_ROWS = 50
-DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+FIRST_FILE = "data.duckdb"
 
 # How long to wait for readers to close a file that has to be replaced or deleted.
 PATIENCE_SECONDS = 6.0
+# How long a file stays after a newer one took its place.
+KEEP_REPLACED_SECONDS = 5 * 60
 
 
 class DatasetUnavailable(Exception):
@@ -91,9 +95,14 @@ def sample() -> Dataset:
     return dataset
 
 
-def locate(dataset_id: str, name: str, currency: str | None = None) -> Dataset:
-    """A dataset made earlier, from what was recorded about it."""
-    return Dataset(id=dataset_id, name=name, path=_path(dataset_id), currency=currency)
+def locate(
+    dataset_id: str, name: str, currency: str | None = None, file_name: str = FIRST_FILE
+) -> Dataset:
+    """A dataset made earlier, from what was recorded about it. Its file may not be here."""
+    if not re.fullmatch(r"data(-[0-9a-f]{32})?\.duckdb", file_name):
+        raise ValueError("Not a dataset's file")
+    path = _path(dataset_id).with_name(file_name)
+    return Dataset(id=dataset_id, name=name, path=path, currency=currency)
 
 
 def create(dataset_id: str, files: list[tuple[str, bytes]]) -> LoadedFiles:
@@ -108,11 +117,18 @@ def create(dataset_id: str, files: list[tuple[str, bytes]]) -> LoadedFiles:
         raise
 
 
-def add_files(dataset: Dataset, files: list[tuple[str, bytes]]) -> LoadedFiles:
-    """Add CSV files as new tables. When one is bad, the dataset stays as it was."""
-    path = _path(dataset.id)
-    with _changes(path):
-        return _load(dataset.id, path, files, [table.name for table in describe(dataset)])
+def add_files(
+    dataset: Dataset, files: list[tuple[str, bytes]], *, keep_old: bool = False
+) -> LoadedFiles:
+    """Add CSV files as new tables. When one is bad, the dataset stays as it was.
+
+    With `keep_old`, the result is a new file beside the old one, with a name no other server
+    can pick too. The caller then decides which of the two counts.
+    """
+    path = dataset.path.with_name(f"data-{uuid4().hex}.duckdb") if keep_old else dataset.path
+    with _changes(_path(dataset.id)):
+        had_tables = [table.name for table in describe(dataset)]
+        return _load(dataset.id, path, files, had_tables, dataset.path)
 
 
 def delete(dataset: Dataset) -> None:
@@ -123,8 +139,59 @@ def delete(dataset: Dataset) -> None:
             _with_patience(lambda: shutil.rmtree(path.parent))
 
 
+def pack(dataset: Dataset) -> bytes:
+    """The dataset's file, compressed, to keep in the records database."""
+    # The fastest level. The slower ones save little, because DuckDB compresses too.
+    return zlib.compress(dataset.path.read_bytes(), level=1)
+
+
+def unpack(dataset: Dataset, packed: bytes) -> None:
+    """Put a packed file back where the dataset expects it, unless another request just did."""
+    with _changes(_path(dataset.id)):
+        if not dataset.path.exists():
+            with _new_version(dataset.path) as unfinished:
+                unfinished.write_bytes(zlib.decompress(packed))
+
+
+def discard_file(dataset: Dataset) -> None:
+    """Remove this one file. The dataset's other files stay."""
+    with suppress(OSError):
+        dataset.path.unlink(missing_ok=True)
+
+
+def replaced(old: Dataset) -> None:
+    """Remove the dataset's files that were replaced a while ago, and note that this one just
+    was. It stays for now, because someone may be about to open it."""
+    with suppress(OSError):
+        for file in old.path.parent.glob("replaced-*"):
+            if file.stat().st_mtime < time.time() - KEEP_REPLACED_SECONDS:
+                file.with_name(file.name.removeprefix("replaced-")).unlink(missing_ok=True)
+                file.unlink()
+        old.path.with_name(f"replaced-{old.path.name}").touch()
+
+
+def forget_copies(still_exists: Callable[[list[str]], set[str]], older_than: float) -> None:
+    """Remove folders of datasets that are gone, such as those deleted through another server.
+    `older_than` is in seconds, so an upload that isn't recorded yet is left alone."""
+    before = time.time() - older_than
+    folders = [
+        folder
+        for folder in hosting.data_dir().glob("*-*-*-*-*")
+        if re.fullmatch(r"[0-9a-f-]{36}", folder.name) and folder.stat().st_mtime < before
+    ]
+    if folders:
+        known = still_exists([folder.name for folder in folders])
+        for folder in folders:
+            if folder.name not in known:
+                shutil.rmtree(folder, ignore_errors=True)
+
+
 def _load(
-    dataset_id: str, path: Path, files: list[tuple[str, bytes]], had_tables: list[str]
+    dataset_id: str,
+    path: Path,
+    files: list[tuple[str, bytes]],
+    had_tables: list[str],
+    before: Path | None = None,
 ) -> LoadedFiles:
     if not files:
         raise BadFile("No file was added.", "Choose at least one CSV file.")
@@ -137,8 +204,8 @@ def _load(
     names = list(had_tables)
     notes: list[str] = []
     with _new_version(path) as unfinished:
-        if had_tables:
-            shutil.copyfile(path, unfinished)
+        if before:
+            shutil.copyfile(before, unfinished)
         with _writable(unfinished) as db:
             for filename, data in files:
                 table = read_csv(filename, data, set(names))
@@ -187,13 +254,13 @@ def _dataset_name(tables: Sequence[str]) -> str:
 def _path(dataset_id: str) -> Path:
     if dataset_id == SAMPLE_ID:
         raise ValueError("The sample shop can't be changed")
-    return _folder(dataset_id) / "data.duckdb"
+    return _folder(dataset_id) / FIRST_FILE
 
 
 def _folder(dataset_id: str) -> Path:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", dataset_id):
         raise ValueError("Not a dataset id")
-    return Path(os.environ.get("QUERYPROOF_DATA_DIR") or DEFAULT_DATA_DIR) / dataset_id
+    return hosting.data_dir() / dataset_id
 
 
 @contextmanager

@@ -4,12 +4,14 @@ import { useCheckSql } from '../ask/usePaperActions'
 import { AddFilesButton, PasteButton } from '../data/AddData'
 import { Failure } from '../Failure'
 import { formatTime } from '../format'
+import { Mark } from '../paper/Mark'
 import { readAnswer } from '../paper/reading'
 import { Sql } from '../paper/Sql'
 import { usePage } from '../router'
 import { useLoad } from '../useLoad'
 import { HOME_QUESTION, SAMPLE_ID, useDatasetLoad, useHomeAnswer, useWorkspace } from '../workspace'
 import { readBenchmark } from './benchmark'
+import { ScoreSheet } from './ScoreSheet'
 import { NeedsDataset } from './NeedsDataset'
 import { TRICKS } from './tricks'
 
@@ -62,6 +64,7 @@ function Tricks() {
           >
             <b>{trick.name}</b>
             <span>{trick.what}</span>
+            <code aria-hidden="true">{trick.sql.split('\n').slice(0, 3).join('\n')}</code>
           </button>
         ))}
       </div>
@@ -247,6 +250,12 @@ function OwnFile() {
 
 function Benchmark() {
   const loaded = useLoad('benchmark', getBenchmark)
+  const isLoading = loaded.state === 'loading'
+  const section = useRef<HTMLElement>(null)
+  // A link straight to the results waits until they are there to be scrolled to.
+  useEffect(() => {
+    if (!isLoading && location.hash === '#benchmark') section.current?.scrollIntoView()
+  }, [isLoading])
   let body
   if (loaded.state === 'loading') {
     body = <p role="status">Getting the results…</p>
@@ -266,7 +275,7 @@ function Benchmark() {
     body = <Results body={loaded.value} />
   }
   return (
-    <section aria-labelledby="benchmark">
+    <section aria-labelledby="benchmark" ref={section}>
       <h2 className="benchmark-title" id="benchmark">
         Every test we run on it
       </h2>
@@ -288,16 +297,7 @@ function Results({ body }: { body: unknown }) {
   ].filter(Boolean)
   return (
     <>
-      <div className="scores">
-        {run.scores.map((score) => (
-          <div key={score.words}>
-            <b>
-              {score.got} of {score.of}
-            </b>
-            {score.words}
-          </div>
-        ))}
-      </div>
+      <ScoreSheet scores={run.scores} />
       {run.written_by !== null && <p>Who wrote these tests: {run.written_by}.</p>}
       {about.length > 0 && (
         <p className="meta">{about.join(' ')}. Fixes made since then aren&apos;t counted.</p>
@@ -306,11 +306,12 @@ function Results({ body }: { body: unknown }) {
       {run.misses.length === 0 ? (
         <p>There were no misses in this run.</p>
       ) : (
-        <ul className="paper misses">
+        <ul className="misses">
           {run.misses.map((miss, i) => (
             <li key={i}>
+              <Mark state="problem" words="Miss" />
               <p>
-                <b>{miss.name}</b> <span className="is-red">{miss.what}</span>
+                <b>{sentence(miss.name)}</b> <span>{miss.what}</span>
               </p>
               {miss.sql !== null && (
                 <details>
@@ -325,3 +326,5 @@ function Results({ body }: { body: unknown }) {
     </>
   )
 }
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
