@@ -19,7 +19,9 @@ import {
   uploadFiles,
   type Dataset,
   type Definition,
+  type FileFinding,
   type Problem,
+  repairFinding,
 } from './api'
 import { count } from './format'
 import { navigate } from './router'
@@ -51,6 +53,8 @@ interface Data {
   select: (id: string) => void
   addFiles: (files: File[]) => void
   openPractice: () => void
+  /** Repairs every row behind one finding of the file check. */
+  repair: (finding: FileFinding) => void
   deleteCurrent: () => void
   setDefinitions: (definitions: Definition[]) => Promise<void>
   /** Call this when the server can't find something that belongs to the dataset. */
@@ -208,6 +212,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     })
   }, [change, show])
 
+  const repair = useCallback(
+    (finding: FileFinding) => {
+      change('Fixing your data', async () => {
+        const repaired = await repairFinding(currentId, finding)
+        setChanged((now) => (now ?? list ?? []).map((d) => (d.id === currentId ? repaired : d)))
+        // The answer on the paper was about the rows as they were.
+        clearMain()
+        setNotice({ text: repaired.notes.at(-1) ?? 'Fixed.' })
+      })
+    },
+    [change, clearMain, currentId, list, setNotice],
+  )
+
   const deleteCurrent = useCallback(() => {
     if (currentId === SAMPLE_ID) return
     change('Deleting your files', async () => {
@@ -253,6 +270,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       select,
       addFiles,
       openPractice,
+      repair,
       deleteCurrent,
       setDefinitions,
       noteProblem,
@@ -266,6 +284,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       select,
       addFiles,
       openPractice,
+      repair,
       deleteCurrent,
       setDefinitions,
       noteProblem,
@@ -298,7 +317,7 @@ export function useDatasetLoad<T>(
 ) {
   const { dataset, noteProblem } = useData()
   // The definitions and tables are in the key because the menus and file check depend on them.
-  const version = dataset && JSON.stringify([dataset.id, dataset.tables, dataset.definitions])
+  const version = dataset && JSON.stringify([dataset.id, dataset.tables, dataset.definitions, dataset.notes])
   const id = dataset?.id ?? ''
   const loaded = useLoad(version && `${key} ${version}`, (signal) => load(id, signal))
   const problem = loaded.state === 'failed' ? loaded.problem : null

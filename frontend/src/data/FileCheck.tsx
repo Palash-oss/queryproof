@@ -4,13 +4,16 @@ import { Failure } from '../Failure'
 import { formatNumber } from '../format'
 import { CheckLine } from '../paper/CheckLine'
 import { useEvidence } from '../paper/useEvidence'
-import { useDatasetLoad } from '../workspace'
+import { SAMPLE_ID, useData, useDatasetLoad } from '../workspace'
 
 const NAMES: Record<FileFinding['kind'], string> = {
   repeated_rows: 'Repeated rows',
   repeated_id: 'Repeated id',
+  total_row: 'Total row',
   blanks: 'Blanks',
   mixed_spelling: 'Mixed spelling',
+  misspelling: 'Possible misspelling',
+  mixed_dates: 'Mixed dates',
   text_among_numbers: 'Text among numbers',
   unusual_values: 'Unusual values',
   future_dates: 'Future dates',
@@ -28,9 +31,9 @@ export function FileCheck({ dataset }: { dataset: Dataset }) {
         <h2 id="file-check">File check</h2>
         <p className="asked" role="status">
           {findings === null
-            ? 'Looking for blanks, repeats and mixed spellings…'
+            ? 'Looking for blanks, repeats, totals and mixed spellings…'
             : findings.length === 0
-              ? 'No blanks, repeats, mixed spellings or missing matches found.'
+              ? 'Nothing suspicious found. It can still miss things, so compare one total with your own.'
               : `${String(findings.length)} thing${findings.length === 1 ? '' : 's'} that could make a number wrong.`}
         </p>
       </div>
@@ -57,7 +60,7 @@ export function FileCheck({ dataset }: { dataset: Dataset }) {
       {findings === null && <div className="checking" />}
       {findings && findings.length > 0 && (
         <Findings
-          key={JSON.stringify([dataset.id, dataset.tables])}
+          key={JSON.stringify([dataset.id, dataset.tables, dataset.notes])}
           datasetId={dataset.id}
           findings={findings}
         />
@@ -67,6 +70,8 @@ export function FileCheck({ dataset }: { dataset: Dataset }) {
 }
 
 function Findings({ datasetId, findings }: { datasetId: string; findings: FileFinding[] }) {
+  const { repair, busy } = useData()
+  const canRepair = datasetId !== SAMPLE_ID
   const fetchPage = useCallback(
     (index: string, offset: number, limit: number) =>
       getFileCheckEvidence(datasetId, Number(index), offset, limit),
@@ -74,19 +79,43 @@ function Findings({ datasetId, findings }: { datasetId: string; findings: FileFi
   )
   const evidence = useEvidence(fetchPage)
   return (
-    <ul className="lines">
-      {findings.map((finding, i) => (
-        <CheckLine
-          key={i}
-          id={String(i)}
-          state="problem"
-          name={NAMES[finding.kind] + (finding.column === null ? '' : ` in ${finding.column}`)}
-          detail={finding.table}
-          finding={finding.finding}
-          counts={finding.counts}
-          evidence={evidence}
-        />
-      ))}
-    </ul>
+    <>
+      {canRepair && (
+        <p className="repair-hint">
+          A fix changes the copy on this site, not the file on your computer. Look at the rows
+          first. Where there’s no button, only you know the right value: correct it in your file,
+          delete this copy, then add it again.
+        </p>
+      )}
+      <ul className="lines">
+        {findings.map((finding, i) => (
+          <CheckLine
+            key={i}
+            id={String(i)}
+            state="problem"
+            name={NAMES[finding.kind] + (finding.column === null ? '' : ` in ${finding.column}`)}
+            detail={finding.table}
+            finding={finding.finding}
+            counts={finding.counts}
+            evidence={evidence}
+            action={
+              canRepair && finding.repair !== null ? (
+                <button
+                  type="button"
+                  className="button quiet small"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    repair(finding)
+                  }}
+                >
+                  {finding.repair}
+                  <span className="hidden"> in {finding.column ?? finding.table}</span>
+                </button>
+              ) : null
+            }
+          />
+        ))}
+      </ul>
+    </>
   )
 }

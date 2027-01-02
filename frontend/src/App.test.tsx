@@ -615,6 +615,7 @@ describe('data', () => {
             column: 'city',
             finding: '“Mumbai” and “mumbai” will be treated as different.',
             counts: {},
+            repair: null,
           },
         ]),
       'GET /api/datasets/:id/file-check/:index/evidence': () =>
@@ -638,11 +639,43 @@ describe('data', () => {
     expect(screen.getByRole('heading', { name: /customers/ })).toBeVisible()
   })
 
+  it('fixes every row behind a finding with one click, and checks the file again', async () => {
+    sessionStorage.setItem('queryproof.dataset', 'mine')
+    let isFixed = false
+    const finding = {
+      kind: 'total_row',
+      table: 'my_orders',
+      column: null,
+      finding: '1 row looks like a total of other rows.',
+      counts: { rows: 1 },
+      repair: 'Delete this row',
+    }
+    const blanks = { ...finding, kind: 'blanks', column: 'amount', repair: null }
+    const server = startServer({
+      'GET /api/datasets': () => Response.json([sampleShop, myFiles]),
+      'GET /api/datasets/:id/file-check': () => Response.json(isFixed ? [] : [finding, blanks]),
+      'POST /api/datasets/:id/repairs': () => {
+        isFixed = true
+        return Response.json({
+          ...myFiles,
+          notes: [...myFiles.notes, 'Deleted 1 total row from my_orders.'],
+        })
+      },
+    })
+    openPage('/data')
+    await userEvent.click(await button(/^Delete this row/))
+    expect(await screen.findByText('Deleted 1 total row from my_orders.')).toBeVisible()
+    expect(await screen.findByText(/^Nothing suspicious found/)).toBeVisible()
+    expect(server.calls('POST /api/datasets/:id/repairs').map((c) => c.body)).toEqual([
+      { kind: 'total_row', table: 'my_orders', column: null },
+    ])
+  })
+
   it('says plainly when a file is clean', async () => {
     startServer()
     openPage('/data')
     expect(
-      await screen.findByText('No blanks, repeats, mixed spellings or missing matches found.'),
+      await screen.findByText(/^Nothing suspicious found/),
     ).toBeVisible()
   })
 

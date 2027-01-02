@@ -21,6 +21,22 @@ Open https://queryproof-beta.vercel.app. Nothing to install and no account. The 
 | 15 | Press Ctrl K, type "feb" and press Enter | The first match opens |
 | 16 | **History**, then search or pick a label | Only the matching answers |
 
+## Clean up a messy file
+
+1. **Data**, then **Paste a table**, and paste this:
+
+   ```
+   Order ID	City	Amount
+   1	Mumbai	1000
+   2	Pune	2000
+   2	Pune	2000
+   3	mumbai	500
+   Total		5500
+   ```
+
+2. File check finds the total row, the copied row and the mixed spelling. Ask for the total amount: Check this.
+3. Press the button on each of the three, then ask again: 3,500, Verified.
+
 ## Test your own AI
 
 1. Go to **Test it** and find "Test the AI you already use".

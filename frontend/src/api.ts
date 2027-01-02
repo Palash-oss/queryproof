@@ -110,8 +110,11 @@ export interface FileFinding {
   kind:
     | 'repeated_rows'
     | 'repeated_id'
+    | 'total_row'
     | 'blanks'
     | 'mixed_spelling'
+    | 'misspelling'
+    | 'mixed_dates'
     | 'text_among_numbers'
     | 'unusual_values'
     | 'future_dates'
@@ -120,6 +123,8 @@ export interface FileFinding {
   column: string | null
   finding: string
   counts: Record<string, number>
+  /** What the button that repairs these rows says. Null when only a person can tell. */
+  repair: string | null
 }
 
 export interface ColumnProfile {
@@ -339,6 +344,12 @@ export const getColumn = (id: string, table: string, column: string, signal?: Ab
 
 export const getFileCheck = (id: string, signal?: AbortSignal) =>
   get<FileFinding[]>(`/api/datasets/${part(id)}/file-check`, signal)
+
+/** Repairs every row behind one finding, in the copy kept on this site. */
+export const repairFinding = async (id: string, { kind, table, column }: FileFinding) =>
+  read<Dataset>(
+    await send(`/api/datasets/${part(id)}/repairs`, asJson('POST', { kind, table, column })),
+  )
 
 export const getFileCheckEvidence = (id: string, index: number, offset: number, limit: number) =>
   get<Result>(

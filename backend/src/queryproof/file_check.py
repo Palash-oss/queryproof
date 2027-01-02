@@ -5,7 +5,8 @@ from datetime import date
 
 import duckdb
 
-from queryproof import datasets, engine
+from queryproof import datasets, engine, suspects
+from queryproof.csv_files import has_mixed_dates, reread_dates, reread_numbers
 from queryproof.models import Column, Dataset, FileFinding, Link, Table
 from queryproof.naming import is_id, quote_name, quote_text
 
@@ -26,6 +27,7 @@ def check_files(dataset: Dataset, *, today: date | None = None) -> list[FileFind
         links = datasets.find_links(db, tables)
         findings: list[FileFinding] = []
         for table in tables:
+            findings += _total_rows(db, table)
             findings += _repeated_rows(db, table)
             for column in table.columns:
                 findings += _check_column(db, table, column, today)
@@ -46,6 +48,24 @@ def _count(number: int, one: str, many: str) -> str:
     return f"{number:,} {one if number == 1 else many}"
 
 
+def _total_rows(db: duckdb.DuckDBPyConnection, table: Table) -> Iterator[FileFinding]:
+    rows = suspects.totals(table.name, {c.name: c.type for c in table.columns})
+    if rows and (count := _number(db, f"SELECT COUNT(*) FROM ({rows})")):
+        what = "1 row looks like a total" if count == 1 else f"{count:,} rows look like totals"
+        yield FileFinding(
+            kind="total_row",
+            table=table.name,
+            column=None,
+            finding=f"{what} of other rows. Delete {'it' if count == 1 else 'them'}, "
+            "or the same amounts are added up again.",
+            counts={"rows": count},
+            repair=f"Delete {'this row' if count == 1 else 'these rows'}",
+            evidence_sql=(
+                f"SELECT * FROM {quote_name(table.name)} WHERE rowid IN ({rows}) ORDER BY rowid"
+            ),
+        )
+
+
 def _repeated_rows(db: duckdb.DuckDBPyConnection, table: Table) -> Iterator[FileFinding]:
     t = quote_name(table.name)
     columns = ", ".join(quote_name(column.name) for column in table.columns)
@@ -62,6 +82,7 @@ def _repeated_rows(db: duckdb.DuckDBPyConnection, table: Table) -> Iterator[File
             column=None,
             finding=f"{what} of another row. They would be added up more than once.",
             counts={"rows": extra},
+            repair=f"Delete the {'copy' if extra == 1 else 'copies'}",
             evidence_sql=(
                 f"SELECT COUNT(*) AS copies, {columns} FROM {t} "
                 f"GROUP BY {columns} HAVING COUNT(*) > 1 ORDER BY MIN(rowid)"
@@ -79,7 +100,13 @@ def _check_column(
     # One column at a time: a hundred columns together need more memory than there is.
     filled, distinct = db.execute(f"SELECT COUNT({c}), COUNT(DISTINCT {c}) FROM {t}").fetchall()[0]
 
-    def found(kind: str, finding: str, counts: dict[str, int], evidence_sql: str) -> FileFinding:
+    def found(
+        kind: str,
+        finding: str,
+        counts: dict[str, int],
+        evidence_sql: str,
+        repair: str | None = None,
+    ) -> FileFinding:
         return FileFinding.model_validate(
             {
                 "kind": kind,
@@ -87,6 +114,7 @@ def _check_column(
                 "column": name,
                 "finding": finding,
                 "counts": counts,
+                "repair": repair,
                 "evidence_sql": evidence_sql,
             }
         )
@@ -121,8 +149,8 @@ def _check_column(
 
     if column.type == "text":
         yield from (
-            found(kind, finding, counts, sql)
-            for kind, finding, counts, sql in _check_text(db, t, c, name, filled)
+            found(kind, finding, counts, sql, repair)
+            for kind, finding, counts, sql, repair in _check_text(db, table.name, name, filled)
         )
     elif column.type == "number" and not is_id(name) and filled >= MIN_ROWS_FOR_UNUSUAL:
         low, high = db.execute(
@@ -133,12 +161,15 @@ def _check_column(
         if reach > 0:
             unusual = f"{c} < {low - reach!r} OR {c} > {high + reach!r}"
             if rows := _number(db, f"SELECT COUNT(*) FROM {t} WHERE {unusual}"):
+                # Large orders are often real. Only values far above all others get a button.
+                far = _number(db, f"SELECT COUNT(*) FROM ({suspects.far_values(table.name, name)})")
                 yield found(
                     "unusual_values",
                     f"{_count(rows, 'value', 'values')} in {name} {'is' if rows == 1 else 'are'} "
                     "very far from the rest. Check for typing mistakes.",
                     {"rows": rows},
                     f"SELECT * FROM {t} WHERE {unusual} ORDER BY {c} DESC, rowid",
+                    f"Make {'it' if rows == 1 else 'them'} blank" if far == rows else None,
                 )
     elif column.type == "date":
         later = f"CAST({c} AS DATE) > DATE '{today.isoformat()}'"
@@ -152,8 +183,9 @@ def _check_column(
 
 
 def _check_text(
-    db: duckdb.DuckDBPyConnection, t: str, c: str, name: str, filled: int
-) -> Iterator[tuple[str, str, dict[str, int], str]]:
+    db: duckdb.DuckDBPyConnection, table: str, name: str, filled: int
+) -> Iterator[tuple[str, str, dict[str, int], str, str | None]]:
+    t, c = quote_name(table), quote_name(name)
     same = f"LOWER(TRIM({c}))"
     # The most common first, so the sentence names the ones that matter most.
     spellings = (
@@ -176,7 +208,47 @@ def _check_text(
             f"SELECT {c}, COUNT(*) AS rows FROM {t} WHERE {same} IN "
             f"(SELECT {same} FROM {t} GROUP BY {same} HAVING COUNT(DISTINCT {c}) > 1) "
             f"GROUP BY {c} ORDER BY {same}, {c}",
+            "Use the most common spelling",
         )
+
+    misspelled = suspects.misspellings(table, name)
+    likely = db.execute(
+        f"SELECT written, meant, n FROM ({misspelled}) ORDER BY n DESC, word"
+    ).fetchall()
+    if likely:
+        said = ", ".join(
+            f"{_quoted(was)} may mean {_quoted(meant)}" for was, meant, _ in likely[:3]
+        )
+        more = f", and {_count(len(likely) - 3, 'more', 'more')}" if len(likely) > 3 else ""
+        yield (
+            "misspelling",
+            f"{said}{more}. They are counted separately.",
+            {"values": len(likely), "rows": sum(n for *_, n in likely)},
+            f"SELECT written, meant AS may_mean, n AS rows FROM ({misspelled}) "
+            "ORDER BY n DESC, word",
+            "Change to the usual spelling",
+        )
+
+    # Every date has a digit, so most text columns stop here.
+    if not _number(
+        db,
+        f"SELECT COUNT(*) FROM {t} WHERE NOT (regexp_matches({c}, '[0-9]') AND LENGTH({c}) < 50)",
+    ):
+        texts = _texts(db, t, c)
+        if has_mixed_dates(texts):
+            can_read = reread_dates(texts) is not None
+            finding = f"Dates in {name} are written in more than one way, so months can't be used."
+            if not can_read:
+                finding += " Some could mean two different days. Write them like 2026-01-31."
+            shape = f"regexp_replace({c}, '[0-9]+', '0', 'g')"
+            yield (
+                "mixed_dates",
+                finding,
+                {"values": len(texts)},
+                f"SELECT {c}, COUNT(*) AS rows FROM {t} WHERE {c} IS NOT NULL GROUP BY {c} "
+                f"ORDER BY ROW_NUMBER() OVER (PARTITION BY {shape} ORDER BY {c}), {shape}, {c}",
+                "Read them as dates" if can_read else None,
+            )
 
     is_number = f"regexp_full_match(TRIM({c}), {quote_text(_NUMBER)})"
     numbers = _number(db, f"SELECT COUNT(*) FROM {t} WHERE {is_number}")
@@ -188,7 +260,17 @@ def _check_text(
             "so this column can't be added up.",
             {"rows": others},
             f"SELECT * FROM {t} WHERE {c} IS NOT NULL AND NOT {is_number} ORDER BY rowid",
+            f"Make {'it' if others == 1 else 'them'} blank"
+            if reread_numbers(_texts(db, t, c))
+            else None,
         )
+
+
+def _texts(db: duckdb.DuckDBPyConnection, t: str, c: str) -> set[str]:
+    return {
+        text
+        for (text,) in db.execute(f"SELECT DISTINCT {c} FROM {t} WHERE {c} IS NOT NULL").fetchall()
+    }
 
 
 def _no_match(db: duckdb.DuckDBPyConnection, link: Link) -> Iterator[FileFinding]:

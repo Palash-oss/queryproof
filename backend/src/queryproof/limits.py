@@ -32,6 +32,8 @@ class Limits:
         Limit("answer", 30, 60),
         Limit("ai_question", 20, HOUR),
         Limit("upload", 20, HOUR),
+        # Cleaning up one messy file can take a dozen.
+        Limit("repair", 60, HOUR),
         Limit("read", 240, 60),
     )
     # Higher, because one office or college can share an address.
@@ -39,6 +41,7 @@ class Limits:
         Limit("answer", 60, 60),
         Limit("ai_question", 40, DAY),
         Limit("upload", 40, HOUR),
+        Limit("repair", 120, HOUR),
         Limit("read", 600, 60),
     )
 

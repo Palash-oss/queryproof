@@ -1053,7 +1053,10 @@ def test_a_query_that_is_not_understood_lists_every_check(look: Look) -> None:
     found = states(inspection)
     assert found.pop("only_reads") == "fine"
     assert found.pop("has_answer") == "fine"
-    assert set(found) == {"counted_twice", "left_out", "blanks", "dates", "spelling", "definition"}
+    assert set(found) == {
+        *("counted_twice", "left_out", "suspect_rows"),
+        *("blanks", "dates", "spelling", "definition"),
+    }
     assert set(found.values()) == {"not_checked"}
 
 

@@ -82,6 +82,7 @@ Each check returns *fine*, *problem*, *stopped* or *not checked*, a sentence, th
 | **Only reads data** | Parse the SQL. Allow exactly one statement and only a read. Refuse file, network, settings and extension functions. The database is also locked down separately, so this is not the only defence. |
 | **Nothing counted twice** | Find the table that owns the column being added or averaged. After the joins, compare total rows with distinct row numbers from that table. More rows than distinct rows means a double count. |
 | **Nothing left out** | Count rows of that same table which don't survive an inner join. |
+| **No suspicious rows** | Look among the rows the query used for exact copies, total rows, an amount at least 10 times bigger than all others, and a likely misspelling in a group or filter. A filter that leaves such rows out is fine. |
 | **No blank values** | Count blanks in the column being added or averaged. |
 | **Dates are covered** | Compare the dates asked for with the earliest and latest dates in the data. Allow a 3-day gap. |
 | **Spelling is consistent** | Look for values that match after trimming and ignoring case, both in filters and in groups. |
@@ -106,13 +107,24 @@ Runs when data is added, before any question. Each finding has a sentence, count
 | Finding | Rule |
 |---|---|
 | Repeated rows | Every column matches another row |
+| Total row | “Grand total” or “Subtotal”; or “Total” with a blank beside it, or with an amount equal to all the others added up |
 | Repeated id | An id column where over 90% of values are unique, but not all |
 | Blanks | Count per column |
 | Mixed spelling | Values that match after trimming and ignoring case |
+| Possible misspelling | One letter away from a value at least 20 times more common. Words of 5 or more letters without digits |
+| Mixed dates | Every value is a date, but not written in one way |
 | Text among numbers | A text column where over 60% of values are numbers |
 | Unusual values | More than 4 times the middle spread outside the middle half. Needs 12 or more rows |
 | Future dates | After today |
 | No match | An id that doesn't exist in the table it points to |
+
+Up to 5 title lines above the headings are skipped, and a note says so.
+
+### Repairs
+
+A finding with one clear repair has a button that fixes every row behind it: delete copies, delete total rows, use the most common spelling, change a likely misspelling, make text or an extreme amount blank, read mixed dates. Nothing is repaired without a click, and never in the sample shop. Only the copy on the site changes. Where only a person can know the right value, such as a blank amount or a date that could mean two days, there is no button. An amount made blank is still missing, so answers that need it stay Check this.
+
+**Known limit:** rows behind an answer from before a repair are looked up in the repaired data.
 
 ## Build a question without AI
 
@@ -205,6 +217,7 @@ Hosts such as Vercel start and stop servers at will, and each has a disk of its 
 | POST | `/api/datasets` | Create from one or more CSVs. Returns tables, columns, row counts and delete time. |
 | POST | `/api/datasets/{id}/files` | Add another CSV |
 | GET, DELETE | `/api/datasets/{id}` | Describe or delete |
+| POST | `/api/datasets/{id}/repairs` | Repair every row behind one finding of the file check |
 | GET | `/api/datasets/{id}/columns/{table}/{column}` | Blanks, range and common values |
 | PUT | `/api/datasets/{id}/definitions` | Save definitions |
 | GET | `/api/answers/{id}/evidence/{check}` | The rows behind one problem, in pages |

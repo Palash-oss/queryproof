@@ -983,3 +983,19 @@
     flex-wrap: wrap;
   }
 }
+
+/* The file check's repairs */
+.repair-hint {
+  max-width: 72ch;
+  padding: 16px var(--writing-end) 16px var(--writing-start);
+  color: var(--soft-ink);
+  font-size: var(--text-2);
+}
+
+.finding .button.small {
+  display: block;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  font-size: var(--text-2);
+}

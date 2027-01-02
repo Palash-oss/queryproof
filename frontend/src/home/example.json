@@ -41,6 +41,14 @@
      "has_evidence": true
     },
     {
+     "id": "suspect_rows",
+     "name": "No suspicious rows",
+     "state": "fine",
+     "finding": "No copies, total rows, misspellings or values far from the rest.",
+     "counts": {},
+     "has_evidence": false
+    },
+    {
      "id": "blanks",
      "name": "No blank values",
      "state": "fine",
@@ -130,6 +138,14 @@
        "name": "Nothing counted twice",
        "state": "fine",
        "finding": "One table, no joins. Nothing can repeat.",
+       "counts": {},
+       "has_evidence": false
+      },
+      {
+       "id": "suspect_rows",
+       "name": "No suspicious rows",
+       "state": "fine",
+       "finding": "No copies, total rows, misspellings or values far from the rest.",
        "counts": {},
        "has_evidence": false
       },

@@ -710,9 +710,11 @@ dialog::backdrop {
   }
 }
 
-/* A phone has no room for the data's name beside Find and the menu button. */
+/* A phone has no room for the data's name beside Find and the menu button. The Data page has
+   links to change it. */
 @media (max-width: 480px) {
-  span.dataset {
+  .dataset,
+  select.dataset {
     display: none;
   }
 }

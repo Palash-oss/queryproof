@@ -35,6 +35,8 @@ from queryproof.checker.reading import DIALECT, NotUnderstood, Reading, read
 from queryproof.checker.safety import SafeQuery, Stopped, check_only_reads, clean
 from queryproof.checker.spelling import NAME as SPELLING
 from queryproof.checker.spelling import check_spelling
+from queryproof.checker.suspect_rows import NAME as SUSPECT_ROWS
+from queryproof.checker.suspect_rows import check_suspect_rows
 from queryproof.labels import results_agree
 from queryproof.models import (
     Check,
@@ -109,6 +111,7 @@ def _inspect(
         checks += [
             check
             for check in (
+                check_suspect_rows(database, reading),
                 check_blanks(database, reading),
                 check_dates(database, reading),
                 check_spelling(database, reading),
@@ -147,6 +150,7 @@ def _nothing_checked(database: Database, reason: str, definitions: list[Definiti
     names: list[tuple[CheckId, str]] = [
         ("counted_twice", TWICE),
         ("left_out", LEFT_OUT),
+        ("suspect_rows", SUSPECT_ROWS),
         ("blanks", BLANKS),
         ("dates", DATES),
         ("spelling", SPELLING),
