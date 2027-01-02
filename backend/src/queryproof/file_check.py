@@ -130,7 +130,11 @@ def _check_column(
             f"(SELECT {c} FROM {t} GROUP BY {c} HAVING COUNT(*) > 1) ORDER BY {c}, rowid",
         )
 
-    blanks = table.row_count - filled
+    # A total row has a finding of its own. Its gaps and its words aren't problems of a column,
+    # and making its "Total" blank would only hide it.
+    totals = suspects.totals(table.name, {c.name: c.type for c in table.columns})
+    real = f"rowid NOT IN ({totals})" if totals else "true"
+    blanks = _number(db, f"SELECT COUNT(*) FROM {t} WHERE {c} IS NULL AND {real}")
     if blanks:
         if not filled:
             finding = f"Every row is blank in {name}."
@@ -142,7 +146,7 @@ def _check_column(
             "blanks",
             finding,
             {"rows": blanks},
-            f"SELECT * FROM {t} WHERE {c} IS NULL ORDER BY rowid",
+            f"SELECT * FROM {t} WHERE {c} IS NULL AND {real} ORDER BY rowid",
         )
     if not filled:
         return
@@ -150,7 +154,9 @@ def _check_column(
     if column.type == "text":
         yield from (
             found(kind, finding, counts, sql, repair)
-            for kind, finding, counts, sql, repair in _check_text(db, table.name, name, filled)
+            for kind, finding, counts, sql, repair in _check_text(
+                db, table.name, name, filled, real
+            )
         )
     elif column.type == "number" and not is_id(name) and filled >= MIN_ROWS_FOR_UNUSUAL:
         low, high = db.execute(
@@ -159,7 +165,7 @@ def _check_column(
         reach = UNUSUAL_SPREADS * (high - low)
         # Without a middle spread, every value that isn't the usual one would look unusual.
         if reach > 0:
-            unusual = f"{c} < {low - reach!r} OR {c} > {high + reach!r}"
+            unusual = f"({c} < {low - reach!r} OR {c} > {high + reach!r}) AND {real}"
             if rows := _number(db, f"SELECT COUNT(*) FROM {t} WHERE {unusual}"):
                 # Large orders are often real. Only values far above all others get a button.
                 far = _number(db, f"SELECT COUNT(*) FROM ({suspects.far_values(table.name, name)})")
@@ -183,7 +189,7 @@ def _check_column(
 
 
 def _check_text(
-    db: duckdb.DuckDBPyConnection, table: str, name: str, filled: int
+    db: duckdb.DuckDBPyConnection, table: str, name: str, filled: int, real: str
 ) -> Iterator[tuple[str, str, dict[str, int], str, str | None]]:
     t, c = quote_name(table), quote_name(name)
     same = f"LOWER(TRIM({c}))"
@@ -252,16 +258,19 @@ def _check_text(
 
     is_number = f"regexp_full_match(TRIM({c}), {quote_text(_NUMBER)})"
     numbers = _number(db, f"SELECT COUNT(*) FROM {t} WHERE {is_number}")
-    if filled * MOSTLY_NUMBERS < numbers < filled:
-        others = filled - numbers
+    not_number = f"{c} IS NOT NULL AND NOT {is_number}"
+    others = _number(db, f"SELECT COUNT(*) FROM {t} WHERE {not_number} AND {real}")
+    if others and filled * MOSTLY_NUMBERS < numbers:
+        has_total = _number(db, f"SELECT COUNT(*) FROM {t} WHERE NOT ({real})") > 0
         yield (
             "text_among_numbers",
             f"{_count(others, 'row has', 'rows have')} text in {name} instead of a number, "
-            "so this column can't be added up.",
+            "so this column can't be added up."
+            + (" Delete the total row first." if has_total else ""),
             {"rows": others},
-            f"SELECT * FROM {t} WHERE {c} IS NOT NULL AND NOT {is_number} ORDER BY rowid",
+            f"SELECT * FROM {t} WHERE {not_number} AND {real} ORDER BY rowid",
             f"Make {'it' if others == 1 else 'them'} blank"
-            if reread_numbers(_texts(db, t, c))
+            if not has_total and reread_numbers(_texts(db, t, c))
             else None,
         )
 

@@ -107,7 +107,7 @@ Runs when data is added, before any question. Each finding has a sentence, count
 | Finding | Rule |
 |---|---|
 | Repeated rows | Every column matches another row |
-| Total row | “Grand total” or “Subtotal”; or “Total” with a blank beside it, or with an amount equal to all the others added up |
+| Total row | “Grand total” or “Subtotal”; or “Total” with a blank beside it, or with an amount equal to all the others added up; or an amount with every other column blank. Its gaps and words get no finding of their own |
 | Repeated id | An id column where over 90% of values are unique, but not all |
 | Blanks | Count per column |
 | Mixed spelling | Values that match after trimming and ignoring case |

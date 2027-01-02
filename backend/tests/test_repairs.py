@@ -157,3 +157,30 @@ def test_a_column_that_held_the_word_total_can_be_added_up_again(client: TestCli
 
     assert [c["type"] for c in repaired["tables"][0]["columns"]] == ["number", "date", "number"]
     assert ask(client, made["id"], "total qty") == ("verified", [[9]])
+
+
+MESSY = "Order ID,City,Amount\n1,Mumbai,1000\n2,Pune,2000\n2,Pune,2000\n3,mumbai,500\n"
+
+
+def test_a_total_row_has_one_button_and_it_cannot_be_hidden(client: TestClient) -> None:
+    """Making its "Total" blank once left the row in, and the wrong total was called Verified."""
+    made = add(client, MESSY + "Total,,5500")
+    url = f"/api/datasets/{made['id']}/repairs"
+
+    found = [f["kind"] for f in findings(client, made["id"])]
+    assert found == ["total_row", "repeated_rows", "mixed_spelling"]
+    blank = {"kind": "text_among_numbers", "table": "sales", "column": "order_id"}
+    assert client.post(url, json=blank).json()["code"] == "nothing_to_repair"
+
+    for kind, column in (("repeated_rows", None), ("mixed_spelling", "city"), ("total_row", None)):
+        assert ask(client, made["id"], "total amount")[0] == "check_this"
+        sent = client.post(url, json={"kind": kind, "table": "sales", "column": column})
+        assert sent.status_code == 200, sent.text
+    assert ask(client, made["id"], "total amount") == ("verified", [[3500]])
+
+
+def test_an_amount_with_nothing_beside_it_is_never_verified(client: TestClient) -> None:
+    made = add(client, MESSY + ",,7777")
+
+    assert "total_row" in [f["kind"] for f in findings(client, made["id"])]
+    assert ask(client, made["id"], "total amount")[0] == "check_this"

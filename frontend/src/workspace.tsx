@@ -199,7 +199,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       change(`Reading ${files.length === 1 ? (files[0]?.name ?? '') : count(files.length, 'file')}`, async () => {
         const packed = await pack(files, maxUpload)
         const added = await uploadFiles(packed, currentId === SAMPLE_ID ? null : currentId)
-        show(added, `Added ${count(files.length, 'file')}.`)
+        const names = added.tables.map((t) => t.name)
+        const beside =
+          currentId === SAMPLE_ID
+            ? ''
+            : ` You now have ${String(names.length)} separate tables: ${names.join(', ')}. To use only the new one, choose Delete now, then add it again.`
+        show(added, `Added ${count(files.length, 'file')}.${beside}`)
       })
     },
     [change, currentId, maxUpload, setNotice, show],

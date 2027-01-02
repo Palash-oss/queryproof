@@ -36,7 +36,7 @@ def totals(table: str, columns: Columns) -> str | None:
     """Rows such as "Total" at the end of a report. None when no row could be one.
 
     A row that only says "Total" also needs a blank, or an amount equal to all the others
-    added up. A row without any words needs that amount.
+    added up. So does a row with an amount and nothing else, unless several columns are empty.
     """
     t = quote_name(table)
     amounts = [n for n, kind in columns.items() if kind == "number" and not is_id(n)]
@@ -63,11 +63,13 @@ def totals(table: str, columns: Columns) -> str | None:
         ]
     )
     has_blank = _any(f"t.{quote_name(n)} IS NULL" for n in columns)
+    has_amount = _any(f"t.{quote_name(n)} IS NOT NULL" for n in amounts)
+    nothing_else = has_amount if len(labels) > 1 else adds_up
     no_words = " AND ".join(f"t.{quote_name(n)} IS NULL" for n in labels)
     return (
         f"SELECT t.rowid FROM {t} AS t, (SELECT {sums} FROM {t}) AS s WHERE s.n > 1 AND ("
         f"{says(_SURELY_TOTAL)} OR ({says(_MAYBE_TOTAL)} AND ({has_blank} OR {adds_up}))"
-        f" OR (s.n > 3 AND {no_words} AND {adds_up}))"
+        f" OR (s.n > 3 AND {no_words} AND {nothing_else}))"
     )
 
 
