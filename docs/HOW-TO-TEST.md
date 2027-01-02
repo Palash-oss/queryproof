@@ -17,6 +17,9 @@ Open https://queryproof-beta.vercel.app. Nothing to install and no account. The 
 | 11 | **History**, then open the same site in a private window | Your answers here, and none of them there |
 | 12 | **Data**, then **Delete now** | Your file and its answers are gone |
 | 13 | Open the site on your phone | Everything fits without scrolling sideways |
+| 14 | **Ask** "total sales in February", then **by customer city** under "Break it down" | ₹1,57,921 is Verified, but the split says Check this, because "Mumbai" and "mumbai" are separate |
+| 15 | Press Ctrl K, type "feb" and press Enter | The first match opens |
+| 16 | **History**, then search or pick a label | Only the matching answers |
 
 ## Test your own AI
 

@@ -1,5 +1,22 @@
-import type { Answer, Cell, Result } from '../api'
+import type { Answer, Cell, ColumnProfile, Result } from '../api'
 import { readAnswer } from '../paper/reading'
+import saved from './example.json'
+
+interface Saved {
+  answer: Omit<Answer, 'id' | 'ms' | 'created_at'>
+  counted_twice: Result
+  left_out: Result
+  spelling: string
+  city: ColumnProfile
+  order_date: ColumnProfile
+  status: ColumnProfile
+  order_columns: string[]
+}
+
+/** What the sample shop really answered, saved by `queryproof.home_example`, so that the page has
+    it at once. A backend test fails when it no longer matches. */
+export const EXAMPLE = saved as unknown as Saved
+export const EXAMPLE_ANSWER: Answer = { ...EXAMPLE.answer, id: 'example', ms: 0, created_at: '' }
 
 /** One real order that a join repeated, read from the rows behind the "counted twice" problem. */
 export interface RepeatedOrder {

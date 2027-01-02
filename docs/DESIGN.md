@@ -9,7 +9,7 @@
 ## Don't
 
 - No dark theme, dashboards, stat cards or grids of icon cards
-- No gradients, glows, glass, emoji, sparkle icons or illustrations
+- No gradients, glows, glass, emoji, sparkle icons or illustrations, except the one coin figure on the home page
 - No rounded cards. Paper has square corners and thin edges, and one low shadow that shows it lies on the desk
 - No “AI-powered” labels, fake numbers, fake users or controls that do nothing
 - Don't reuse the red pencil as decoration. It only marks something wrong
@@ -39,16 +39,13 @@
 
 Atkinson Hyperlegible Next for everything and Atkinson Hyperlegible Mono for SQL. It was drawn so that similar characters such as 0 and O are hard to confuse, which suits a product about reading numbers correctly. Host the files with the app. Use tabular figures.
 
+Seven sizes (13, 15, 17, 20, 24, 28 and 34px) and three weights (400, 600, 680), set in `styles/tokens.css`. Only headlines, the answer and the stamp leave the scale. Spacing is in steps of 4px.
+
 | Role | Size | Weight |
 |---|---|---|
-| Answer | 46–104px, fluid | 720 |
-| Struck number | 27–50px, fluid | 480 |
-| Home headline | 42–88px, fluid | 780 |
-| Home section title | 30–48px, fluid | 740 |
-| Page title | 38–66px | 740 |
-| Trust label (stamp) | 25px, capitals | 800 |
+| Page title | 32–48px, fluid | 680 |
+| Trust label (stamp) | 24px, capitals | 680 |
 | Body | 17px on 1.5 lines | 400 |
-| SQL | 14.5px | 400 |
 
 ## Layout
 
@@ -83,16 +80,17 @@ Marks sit in the margin and findings sit right of it. The paper has two more she
 
 | Screen | Job | Must have |
 |---|---|---|
-| Home | Show a wrong number being caught | “Watch one order become three”, five more mistakes with an example from the sample shop, who it's for, a live working paper with how to use it, the benchmark with its limits, a last call to action |
+| Home | Show a wrong number being caught | A box to ask the sample shop, “Watch one order become three”, the coins, five more mistakes with an example from the sample shop, who it's for, a live working paper with how to use it, the benchmark with its limits, a last call to action |
 | Ask | Get a checked answer | Ask, choose from menus or check SQL, working paper |
-| Data | Use my own files | A drop box, paste from Excel, the file check with its counts, how tables connect, a preview of each, a mark for each column's type |
+| Data | Use my own files | A drop box, paste from Excel, the file check with its counts, how tables connect, a preview of one table at a time with tabs, a mark for each column's type |
 | Definitions | Say what words mean | Add, switch off, delete |
 | Test it | Let a stranger prove it to themselves | One-click tricks, a message for their own AI, practice files, results with every miss |
-| History | Reopen an answer | Mark, question, label |
+| History | Reopen an answer | Mark, question, label, search, label filter |
+| Find | Get anywhere by typing | Pages, questions, datasets, earlier answers |
 
 ## Watch one order become three
 
-The home page's example. Five steps: one order, its items repeat it, the total is added three times, the same across the shop, then the strike and the stamp. It plays once when it comes into view, and stops at the end. Pause, Next and a button for each step are always there. Every value comes from the sample shop's own answer and the rows behind it. If those rows have no repeated order, it says so and shows no example.
+The home page's example. Five steps: one order, its items repeat it, the total is added three times, the same across the shop, then the strike and the stamp. It plays once when it comes into view, and stops at the end. Further down, beside the buttons, a tray of coin stacks makes the same point: point at a stack and it comes apart, and only the bottom coin is real. Pause, Next and a button for each step are always there. Every value comes from the sample shop's own answer and the rows behind it. If those rows have no repeated order, it says so and shows no example.
 
 ## Motion
 
@@ -100,7 +98,7 @@ The home page's example. Five steps: one order, its items repeat it, the total i
 - The example on the home page, as above.
 - While working: a tick is drawn as each step finishes, and a circle turns beside the current one.
 
-With reduced motion on, nothing moves. The home page's example opens on its last step and can still be stepped through.
+Everything uses one easing curve. With reduced motion on, nothing moves. The home page's example opens on its last step and can still be stepped through.
 
 ## Behaviour that makes it feel real
 
@@ -112,7 +110,7 @@ With reduced motion on, nothing moves. The home page's example opens on its last
 - Column headers sort. Blanks always sort last.
 - The editor keeps its height, scroll and cursor after a run.
 - Files can be dropped anywhere.
-- “/” goes to the question from any page.
+- “/” goes to the question from any page. Ctrl/Cmd+K opens Find.
 - The stamp opens to say what earns that label.
 - A short guide shows on the first visit, and stays closed once closed.
 - With more than one dataset, the header has a menu to change it.
@@ -150,3 +148,11 @@ A score out of 60 or fewer also gets one small tick or cross per test, so it can
 ## What changed on 2026-12-31
 
 The owner found the first version too plain, and its value wasn't obvious. So this version adds the cloth cover, manila, larger type, the stamp and the home page's example. It drops two earlier rules: “no soft shadows” now allows one low shadow under paper, and the trust label is a stamp in capitals instead of coloured text. The red pencil still only marks something wrong.
+
+## What changed on 2027-01-02
+
+The owner asked for a redesign using three design skills. The ledger idea stayed.
+
+- **Unslop:** one type and spacing scale, calmer weights, one easing curve, and a home page that is complete on first paint.
+- **Hairline:** one line figure, the coins. Its engine, `src/hairline/kernel.js`, is a copy and is never edited.
+- **Astryx:** used only for Find, and loaded when Find is first opened. Its colours are set on `.find-box`. Don't use its `Theme` component: that restyles the whole page. The style layers are ordered in `styles/index.css`.

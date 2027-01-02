@@ -37,6 +37,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // Astryx keeps its place for screen reader news on the page after Find closes.
+  document.body.replaceChildren()
   vi.unstubAllGlobals()
   sessionStorage.clear()
   localStorage.clear()

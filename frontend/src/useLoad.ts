@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { asProblem, isAbort, type Problem } from './api'
 
 export type Loaded<T> =
@@ -40,6 +40,9 @@ export function useLoad<T>(
   const retry = useCallback(() => {
     setAttempt((n) => n + 1)
   }, [])
-  const loaded: Loaded<T> = found && found.key === current ? found.loaded : { state: 'loading' }
-  return { ...loaded, retry }
+  // The same object until something changes, so that it can be passed on without redrawing.
+  return useMemo(() => {
+    const loaded: Loaded<T> = found && found.key === current ? found.loaded : { state: 'loading' }
+    return { ...loaded, retry }
+  }, [found, current, retry])
 }

@@ -1,6 +1,6 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
 import { Dialog } from '../Dialog'
-import { useWorkspace } from '../workspace'
+import { useData } from '../workspace'
 import { cellsToCsv } from './cells'
 
 interface ButtonProps {
@@ -10,7 +10,7 @@ interface ButtonProps {
 
 /** Opens the file picker, for one or more CSV files. */
 export function AddFilesButton({ words, quiet = false }: ButtonProps) {
-  const { addFiles, busy } = useWorkspace()
+  const { addFiles, busy } = useData()
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
@@ -41,7 +41,7 @@ export function AddFilesButton({ words, quiet = false }: ButtonProps) {
 }
 
 export function PasteButton({ words }: { words: string }) {
-  const { busy } = useWorkspace()
+  const { busy } = useData()
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -67,7 +67,7 @@ export function PasteButton({ words }: { words: string }) {
 }
 
 function PasteDialog({ onClose }: { onClose: () => void }) {
-  const { addFiles } = useWorkspace()
+  const { addFiles } = useData()
   const [name, setName] = useState('my_table')
   const [cells, setCells] = useState('')
   const [problem, setProblem] = useState('')

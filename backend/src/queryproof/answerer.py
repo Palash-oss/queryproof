@@ -240,6 +240,20 @@ def answer(
     yield done(outcome="answered", first=first, second=compared, label=label, reason=reason)
 
 
+def breakdowns(
+    dataset: Dataset, definitions: list[Definition], given: Answer
+) -> list[menus.Breakdown]:
+    """Ways to split an answer's number further. Empty unless our own rules can read exactly what
+    was asked, so a follow-up is never about a different question."""
+    asked = given.understood or given.question
+    if asked is None or given.outcome != "answered" or given.label == "cant_answer":
+        return []
+    known = plain_questions.read(asked, dataset, definitions)
+    if not isinstance(known, Understood):
+        return []
+    return menus.breakdowns(dataset, definitions, known.choice)
+
+
 class _AiWriter:
     """Asks the AI for both queries. The second is asked for without mentioning the first."""
 

@@ -746,3 +746,40 @@ def test_web_files_are_served_and_missing_ones_are_not_the_page(site: TestClient
 def test_the_api_wins_over_the_web_page(site: TestClient) -> None:
     assert site.get("/api/health").json() == {"status": "ok"}
     assert_error(site.get("/api/nope"), 404, "not_found")
+
+
+# --- Breaking an answer down ------------------------------------------------------------
+
+
+def finished(client: TestClient, body: dict[str, Any]) -> dict[str, Any]:
+    """The `done` event of a new answer."""
+    text = client.post("/api/answers", json=body).text
+    found = re.search(r"event: done\ndata: (.*)", text)
+    assert found, text
+    answer: dict[str, Any] = json.loads(found[1])
+    return answer
+
+
+def test_an_answer_can_be_broken_down_without_ai(client: TestClient) -> None:
+    total = finished(client, TOTAL_SALES)
+    offered = client.get(f"/api/answers/{total['id']}/breakdowns").json()
+    by_city = next(one for one in offered if one["words"] == "by customer city")
+
+    split = finished(client, {"dataset_id": "sample", "build": by_city["choice"]})
+    assert split["question"] == by_city["question"] == "Total sales by customer city"
+    assert split["written_by"] == "menu"
+    # The parts add up to the number that was broken down.
+    whole = total["first"]["correction"]["inspection"]["result"]["rows"][0][0]
+    assert sum(row[-1] for row in split["first"]["result"]["rows"]) == pytest.approx(whole)
+
+
+def test_pasted_sql_and_refusals_have_no_breakdowns(client: TestClient) -> None:
+    for body in (MY_SQL, {"dataset_id": "sample", "question": "What was our profit?"}):
+        answer = finished(client, body)
+        assert client.get(f"/api/answers/{answer['id']}/breakdowns").json() == []
+
+
+def test_someone_elses_answer_cannot_be_broken_down(client: TestClient, other: TestClient) -> None:
+    answer = finished(client, TOTAL_SALES)
+    response = other.get(f"/api/answers/{answer['id']}/breakdowns")
+    assert_error(response, 404, "answer_not_found")

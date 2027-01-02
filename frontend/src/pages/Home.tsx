@@ -1,6 +1,8 @@
 import { usePaperActions } from '../ask/usePaperActions'
 import { AddFilesButton } from '../data/AddData'
 import { Catches } from '../home/Catches'
+import { Coins } from '../home/Coins'
+import { HomeAsk } from '../home/HomeAsk'
 import { OneOrder } from '../home/OneOrder'
 import { Score } from '../home/Score'
 import { StampMark } from '../paper/Stamp'
@@ -57,18 +59,19 @@ export function Home() {
             Ask a question about your spreadsheets, or paste SQL from ChatGPT. QueryProof works out
             the number, checks how it was made, and shows you the rows that prove it.
           </p>
+          <HomeAsk />
           <div className="buttons">
-            <Link to="/test" className="button big">
-              Test it in one minute
-            </Link>
             <AddFilesButton words="Use my own CSV" quiet />
+            <Link to="/test" className="link">
+              Try to trick it
+            </Link>
           </div>
           <p className="no-account">No account. Files are deleted after 24 hours.</p>
         </div>
-        <OneOrder home={home} onRetry={startHome} />
+        <OneOrder />
       </section>
 
-      <Catches answer={home.run?.answer ?? null} />
+      <Catches />
 
       <section className="bleed manila-band">
         <div>
@@ -134,6 +137,7 @@ export function Home() {
               Ask the sample shop
             </Link>
           </div>
+          <Coins />
         </div>
       </section>
     </div>

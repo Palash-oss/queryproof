@@ -11,7 +11,7 @@
 | `labels` | `results_agree(a, b) -> bool`; `decide(inspection, second, *, pasted) -> tuple[Label, str]`, giving the label and its reason. `second` is an `Inspection` or None. |
 | `datasets` | `sample() -> Dataset`; `create(dataset_id, files) -> LoadedFiles` and `add_files(dataset, files) -> LoadedFiles` where `files` is `list[tuple[str, bytes]]`; `describe(dataset) -> list[Table]`; `column_profile(dataset, table, column) -> ColumnProfile`; `links(dataset) -> list[Link]`; `delete(dataset)`. `LoadedFiles` has `dataset` and `notes: list[str]`. `locate(id, name, currency) -> Dataset` finds one made earlier; `preview(dataset, table) -> Result`. Raises `BadFile(message, fix)`, `UnknownColumn` or `DatasetUnavailable`. |
 | `file_check` | `check_files(dataset) -> list[FileFinding]` |
-| `menus` | `options(dataset, definitions) -> MenuOptions`; `build(dataset, definitions, choice: MenuChoice) -> QueryPair`. A date column groups by month. Raises `BadChoice(message, fix)` |
+| `menus` | `options(dataset, definitions) -> MenuOptions`; `build(dataset, definitions, choice: MenuChoice) -> QueryPair`; `breakdowns(dataset, definitions, choice) -> list[Breakdown]`, up to 4 ways to split the same number, leaving out any with fewer than 2 or more than 40 parts. A date column groups by month. Raises `BadChoice(message, fix)` |
 | `plain_questions` | `read(question, dataset, definitions) -> Understood(choice, words) \| NotUnderstood(closest)`. Reads common questions without AI, as a `MenuChoice`. Only when every word is understood and there's one way to read it |
 | `samples` | `find(question, choice=None) -> QueryPair \| Refusal \| Unclear \| None`, `suggested_questions()`, `starting_definitions()`, `practice_files()`, `practice_file(name)`, `PRACTICE_KEY`. The sample shop's prewritten questions, each a `QueryPair` or a refusal, its starting definition, and the two practice files |
 | `ai` | The only module that talks to an AI provider. `Ai.write_query(...)`, `Ai.write_second_query(...)` as in the spec. `configured` means there is a key; `available` is false while every provider is being left alone |
@@ -20,6 +20,7 @@
 | `answerer` | Runs the steps and yields events |
 | `library` | Each session's datasets: keeps the files and the records in step, fetches a file this server doesn't have, and sweeps up expired ones |
 | `limits`, `errors`, `guard` | Rate limits; every error's words; the cookie, headers, size limit and log in front of every request |
+| `home_example` | Writes `frontend/src/home/example.json` from a real run on the sample shop: `uv run python -m queryproof.home_example`. A test fails when the saved file no longer matches |
 | `hosting` | What changes with where the site runs: the data folder, the database setting, `on_vercel()` |
 | `api` | The HTTP addresses. `backend/main.py` gives the same app to Vercel |
 
@@ -48,6 +49,7 @@ Every error is `{code, message, fix}`. All JSON uses the model field names. The 
 | `GET /api/answers` | `[{id, dataset_id, dataset_name, question, sql, label, created_at}]`, newest first |
 | `GET /api/answers/{id}` | `Answer` |
 | `GET /api/answers/{id}/evidence/{check}?offset=&limit=` | `Result`: the rows behind a problem in the first query |
+| `GET /api/answers/{id}/breakdowns` | `[{words, question, choice: MenuChoice}]`. Empty when the answer wasn't built from a menu choice or a question read by rules |
 | `GET /api/benchmark` | Latest published run, or 404 `no_benchmark` |
 | `GET /api/cron/sweep` | `{deleted: int}`. Deletes expired datasets. Needs `Authorization: Bearer <CRON_SECRET>`; otherwise, or when `CRON_SECRET` isn't set, 404 |
 | `GET /api/health` | `{status: "ok"}` |

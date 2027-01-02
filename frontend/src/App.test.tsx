@@ -61,43 +61,153 @@ describe('the home page', () => {
 })
 
 describe('watching one order become three', () => {
-  const repeated = result(
-    { times_counted: 'number', id: 'number', total: 'number', 'i.category': 'text' },
-    [
-      [2, 4, 100, 'Kitchen'],
-      [2, 4, 100, 'Kitchen'],
-      [3, 9, 5380, 'Storage'],
-      [3, 9, 5380, 'Lighting'],
-      [3, 9, 5380, 'Bedding'],
-    ],
-  )
-
-  it('shows the finished example without motion, using only values from the server', async () => {
-    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(repeated) })
+  const openDemo = async () => {
     openPage('/')
-    const demo = await screen.findByRole('region', { name: 'Watch one order become three' })
-    expect(within(demo).getAllByText('₹5,380')).toHaveLength(3)
+    return screen.findByRole('region', { name: 'Watch one order become three' })
+  }
+
+  it('is there at once, even when the server never answers', async () => {
+    const never = () => new Promise<Response>(() => undefined)
+    const server = startServer({ 'GET /api/datasets': never, 'POST /api/answers': never })
+    const demo = await openDemo()
     expect(within(demo).getByText('₹19,40,358').tagName).toBe('S')
     expect(within(demo).getByText('₹8,32,054')).toBeVisible()
     expect(within(demo).getByText('Verified')).toBeVisible()
+    expect(screen.getByText('no cost')).toBeVisible()
+    expect(server.calls('GET /api/answers/:id/evidence/:check')).toEqual([])
   })
 
   it('can be stepped through', async () => {
-    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(repeated) })
-    openPage('/')
-    const demo = await screen.findByRole('region', { name: 'Watch one order become three' })
+    startServer()
+    const demo = await openDemo()
     await userEvent.click(within(demo).getByRole('button', { name: /^Step 3/ }))
-    expect(within(demo).getByText('₹16,140')).toBeVisible()
-    expect(within(demo).getByText(/₹10,760 too much/)).toBeVisible()
+    expect(within(demo).getByText(/too much/)).toBeVisible()
     expect(within(demo).queryByText('₹8,32,054')).not.toBeInTheDocument()
     await userEvent.click(within(demo).getByRole('button', { name: 'Next' }))
     expect(within(demo).getByText(/218 orders became 437 rows/)).toBeVisible()
   })
+})
 
-  it('invents nothing when the rows hold no repeated order', async () => {
-    startServer({ 'GET /api/answers/:id/evidence/:check': () => Response.json(result({}, [])) })
+describe('asking from the home page', () => {
+  it('takes the question to Ask and answers it there', async () => {
+    const server = startServer()
     openPage('/')
-    expect(await screen.findByText(/no repeated order to show/)).toBeVisible()
+    await userEvent.type(await screen.findByLabelText('Ask the sample shop'), 'Sales by city{Enter}')
+    await waitFor(() => {
+      expect(location.pathname).toBe('/ask')
+    })
+    expect(server.calls('POST /api/answers').at(-1)?.body).toEqual({
+      dataset_id: 'sample',
+      question: 'Sales by city',
+    })
+    expect(await screen.findByLabelText('Your question')).toHaveValue('Sales by city')
+  })
+
+  it('waits for the data when it is asked too early', async () => {
+    let send: (response: Response) => void = () => undefined
+    const server = startServer({
+      'GET /api/datasets': () =>
+        new Promise<Response>((resolve) => {
+          send = resolve
+        }),
+    })
+    openPage('/')
+    await userEvent.type(await screen.findByLabelText('Ask the sample shop'), 'Sales by city{Enter}')
+    expect(location.pathname).toBe('/')
+    send(Response.json([sampleShop]))
+    await waitFor(() => {
+      expect(location.pathname).toBe('/ask')
+    })
+    expect(server.calls('POST /api/answers').at(-1)?.body).toEqual({
+      dataset_id: 'sample',
+      question: 'Sales by city',
+    })
+  })
+})
+
+describe('breaking a number down', () => {
+  const byCity = {
+    words: 'by customer city',
+    question: 'Total sales by customer city',
+    choice: {
+      how: 'total',
+      table: 'orders',
+      column: 'total',
+      group: { table: 'customers', column: 'city' },
+      filter: null,
+    },
+  }
+
+  it('offers the splits the server knows, and asks for the one chosen', async () => {
+    const server = startServer({
+      'GET /api/answers/:id/breakdowns': () => Response.json([byCity]),
+    })
+    openPage('/ask')
+    await userEvent.click(await button('What are our total sales?'))
+    await userEvent.click(await button('by customer city'))
+    expect(server.calls('POST /api/answers').at(-1)?.body).toEqual({
+      dataset_id: 'sample',
+      build: byCity.choice,
+    })
+    expect(await paper('Total sales by customer city')).toBeVisible()
+  })
+
+  it('is left out when there is nothing to offer, or for pasted SQL', async () => {
+    const server = startServer({
+      'POST /api/answers': answerWith({ kind: 'sql', question: null }),
+    })
+    openPage('/ask')
+    await userEvent.click(await button('What are our total sales?'))
+    await within(await paper()).findByText('Verified')
+    expect(screen.queryByRole('group', { name: 'Break it down' })).not.toBeInTheDocument()
+    expect(server.calls('GET /api/answers/:id/breakdowns')).toEqual([])
+  })
+})
+
+describe('Find', () => {
+  it('opens with Ctrl K, and goes to what is chosen', async () => {
+    startServer()
+    openPage('/ask')
+    await button('What are our total sales?')
+    await userEvent.keyboard('{Control>}k{/Control}')
+    const box = await screen.findByRole('combobox', {}, { timeout: 10_000 })
+    await userEvent.type(box, 'defin')
+    await screen.findByRole('option', { name: /Definitions/ })
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(location.pathname).toBe('/definitions')
+    })
+  }, 20_000)
+})
+
+describe('finding an earlier answer', () => {
+  const past = (id: string, question: string, label: string) => ({
+    id,
+    dataset_id: 'sample',
+    dataset_name: 'Sample shop',
+    question,
+    sql: null,
+    label,
+    created_at: '2026-12-30T10:00:00Z',
+  })
+
+  it('searches the words and filters by label', async () => {
+    startServer({
+      'GET /api/answers': () =>
+        Response.json([
+          past('1', 'Total sales', 'verified'),
+          past('2', 'Sales in June', 'check_this'),
+          past('3', 'Number of orders', 'verified'),
+        ]),
+    })
+    openPage('/history')
+    await userEvent.type(await screen.findByLabelText('Search your answers'), 'sales')
+    expect(screen.queryByText('Number of orders')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Check this' }))
+    expect(screen.getByText('Sales in June')).toBeVisible()
+    expect(screen.queryByText('Total sales')).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Search your answers'), ' zzz')
+    expect(screen.getByText('No answer matches that.')).toBeVisible()
   })
 })
 

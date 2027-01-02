@@ -38,7 +38,7 @@ from queryproof.guard import Guard, log_unexpected, set_up_logging
 from queryproof.hosting import whole_number
 from queryproof.library import DEFAULT_STORED_MB, SWEEP_SECONDS, Library
 from queryproof.limits import Limits, QuerySlots, RateLimiter, SharedRateLimiter, client_ip
-from queryproof.menus import MenuChoice, MenuOptions
+from queryproof.menus import Breakdown, MenuChoice, MenuOptions
 from queryproof.models import CheckId, Dataset, Definition, Link, Result, Table
 from queryproof.plain_questions import NotUnderstood
 from queryproof.records import Records, StoredDataset, database_url
@@ -431,6 +431,14 @@ def _add_answer_routes(app: FastAPI, services: Services) -> None:
     @app.get("/api/answers/{answer_id}")
     def get_answer(answer_id: str, visitor: Visitor = reader) -> Any:
         return public(find(visitor, answer_id))
+
+    @app.get("/api/answers/{answer_id}/breakdowns")
+    def breakdowns(answer_id: str, visitor: Visitor = reader) -> list[Breakdown]:
+        answer = find(visitor, answer_id)
+        dataset = library.open(visitor.session_id, answer.dataset_id)
+        definitions = records.definitions(visitor.session_id, answer.dataset_id)
+        with services.slots.slot():
+            return answerer.breakdowns(dataset, definitions, answer)
 
     @app.get("/api/answers/{answer_id}/evidence/{check}")
     def evidence(

@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react'
 import { getEvidence, type Answer, type Check, type Correction, type Inspection } from '../api'
 import { count } from '../format'
+import { asText } from './asText'
+import { BreakItDown } from './BreakItDown'
 import { CheckLine } from './CheckLine'
 import { Figure } from './Figure'
 import { Mark } from './Mark'
@@ -136,8 +138,12 @@ function Checked({
               Export CSV
             </button>
           )}
+          <CopyAnswer text={asText(answer, first)} />
           <CopyLink answerId={answer.id} />
         </div>
+        {answer.kind !== 'sql' && !isStopped && (
+          <BreakItDown answerId={answer.id} onChoose={actions.breakDown} />
+        )}
       </div>
       <Particulars answer={answer} />
       {first.checks.length > 0 && (
@@ -264,6 +270,36 @@ function writer({ written_by, model }: Answer): string {
     case 'person':
       return 'Pasted in to be checked'
   }
+}
+
+/** The answer as text for a message, always with its label and its problems. */
+function CopyAnswer({ text }: { text: string }) {
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied('yes')
+    } catch {
+      setCopied('no')
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="tool"
+        onClick={() => {
+          void copy()
+        }}
+      >
+        {copied === 'yes' ? 'Answer copied' : 'Copy answer'}
+      </button>
+      <span role="status" className={copied === 'no' ? 'tool-note' : 'hidden'}>
+        {copied === 'yes' && 'Copied, with its label.'}
+        {copied === 'no' && 'Your browser blocked copying. Print it or export it instead.'}
+      </span>
+    </>
+  )
 }
 
 function CopyLink({ answerId }: { answerId: string }) {

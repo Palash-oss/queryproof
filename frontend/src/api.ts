@@ -161,6 +161,14 @@ export interface MenuChoice {
   highest?: boolean
 }
 
+/** One way to split a number that has just been worked out. */
+export interface Breakdown {
+  /** The split alone, such as "by customer city". */
+  words: string
+  question: string
+  choice: MenuChoice
+}
+
 export interface PastAnswer {
   id: string
   dataset_id: string
@@ -357,6 +365,9 @@ export const getAiMessage = (id: string, question: string, signal?: AbortSignal)
 export const getHistory = (signal?: AbortSignal) => get<PastAnswer[]>('/api/answers', signal)
 export const getAnswer = (id: string, signal?: AbortSignal) =>
   get<Answer>(`/api/answers/${part(id)}`, signal)
+
+export const getBreakdowns = (answerId: string, signal?: AbortSignal) =>
+  get<Breakdown[]>(`/api/answers/${part(answerId)}/breakdowns`, signal)
 
 export const getEvidence = (answerId: string, check: string, offset: number, limit: number) =>
   get<Result>(`/api/answers/${part(answerId)}/evidence/${part(check)}?${page(offset, limit)}`)

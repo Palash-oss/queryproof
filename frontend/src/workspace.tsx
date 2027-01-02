@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type Context,
   type ReactNode,
 } from 'react'
 import {
@@ -31,6 +32,7 @@ export const HOME_QUESTION = 'What are our total sales?'
 
 // Only the id is kept. The data itself never goes into browser storage.
 const STORAGE_KEY = 'queryproof.dataset'
+const FILES_GONE = { text: 'Your files were deleted. This is the sample shop.' }
 
 export interface Notice {
   text: string
@@ -41,7 +43,8 @@ export interface Notice {
   path?: string
 }
 
-interface Workspace {
+/** The datasets, and everything that changes them. */
+interface Data {
   datasets: Loaded<Dataset[]> & { retry: () => void }
   /** The dataset being asked about. Null until the list has loaded. */
   dataset: Dataset | null
@@ -53,28 +56,46 @@ interface Workspace {
   /** Call this when the server can't find something that belongs to the dataset. */
   noteProblem: (problem: Problem) => void
   busy: string | null
-  notice: Notice | null
-  dismissNotice: () => void
   aiAvailable: boolean | null
   buildCommit: string | null
-  /** The answer on the Ask page. */
+}
+
+interface Notices {
+  notice: Notice | null
+  dismissNotice: () => void
+}
+
+/** What is being asked on the Ask page, and its answer. */
+interface Asking {
   main: Runner
-  /** The live answer on the home page. */
-  home: Runner
-  startHome: () => void
   sql: string
   setSql: (sql: string) => void
   question: string
   setQuestion: (question: string) => void
 }
 
-const WorkspaceContext = createContext<Workspace | null>(null)
-
-export function useWorkspace(): Workspace {
-  const workspace = use(WorkspaceContext)
-  if (!workspace) throw new Error('useWorkspace needs a WorkspaceProvider')
-  return workspace
+/** The live answer on the home page. */
+interface HomeAnswer {
+  home: Runner
+  startHome: () => void
 }
+
+// One context each, so that typing a question or a step of an answer arriving draws only the
+// parts of the page that show it.
+const DataContext = createContext<Data | null>(null)
+const NoticeContext = createContext<Notices | null>(null)
+const AskingContext = createContext<Asking | null>(null)
+const HomeContext = createContext<HomeAnswer | null>(null)
+
+function useNeeded<T>(context: Context<T | null>): T {
+  const value = use(context)
+  if (value === null) throw new Error('This needs a WorkspaceProvider around it')
+  return value
+}
+
+export const useData = () => useNeeded(DataContext)
+export const useNotices = () => useNeeded(NoticeContext)
+export const useAsking = () => useNeeded(AskingContext)
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const loaded = useLoad('datasets', getDatasets)
@@ -95,9 +116,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const chosen = list?.find((d) => d.id === chosenId)
   const dataset = chosen ?? list?.find((d) => d.id === SAMPLE_ID) ?? null
   const isGone = list !== null && chosen === undefined
-  const notice = given ?? (isGone ? { text: 'Your files were deleted. This is the sample shop.' } : null)
+  const notice = given ?? (isGone ? FILES_GONE : null)
 
-  const datasets = useMemo<Workspace['datasets']>(
+  const datasets = useMemo<Data['datasets']>(
     () => (changed ? { state: 'ready', value: changed, retry: loaded.retry } : loaded),
     [changed, loaded],
   )
@@ -224,29 +245,50 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [deleteAt])
 
   const aiAvailable = status.state === 'ready' ? status.value.ai_available : null
-  const value: Workspace = {
-    datasets,
-    dataset,
-    select,
-    addFiles,
-    openPractice,
-    deleteCurrent,
-    setDefinitions,
-    noteProblem,
-    busy,
-    notice,
-    dismissNotice,
-    aiAvailable,
-    buildCommit: status.state === 'ready' ? status.value.build_commit : null,
-    main,
-    home,
-    startHome,
-    sql,
-    setSql,
-    question,
-    setQuestion,
-  }
-  return <WorkspaceContext value={value}>{children}</WorkspaceContext>
+  const buildCommit = status.state === 'ready' ? status.value.build_commit : null
+  const data = useMemo<Data>(
+    () => ({
+      datasets,
+      dataset,
+      select,
+      addFiles,
+      openPractice,
+      deleteCurrent,
+      setDefinitions,
+      noteProblem,
+      busy,
+      aiAvailable,
+      buildCommit,
+    }),
+    [
+      datasets,
+      dataset,
+      select,
+      addFiles,
+      openPractice,
+      deleteCurrent,
+      setDefinitions,
+      noteProblem,
+      busy,
+      aiAvailable,
+      buildCommit,
+    ],
+  )
+  const notices = useMemo<Notices>(() => ({ notice, dismissNotice }), [notice, dismissNotice])
+  const asking = useMemo<Asking>(
+    () => ({ main, sql, setSql, question, setQuestion }),
+    [main, sql, question],
+  )
+  const homeAnswer = useMemo<HomeAnswer>(() => ({ home, startHome }), [home, startHome])
+  return (
+    <DataContext value={data}>
+      <NoticeContext value={notices}>
+        <AskingContext value={asking}>
+          <HomeContext value={homeAnswer}>{children}</HomeContext>
+        </AskingContext>
+      </NoticeContext>
+    </DataContext>
+  )
 }
 
 /** Loads something about the current dataset, and notices if the dataset has been deleted. */
@@ -254,7 +296,7 @@ export function useDatasetLoad<T>(
   key: string,
   load: (id: string, signal: AbortSignal) => Promise<T>,
 ) {
-  const { dataset, noteProblem } = useWorkspace()
+  const { dataset, noteProblem } = useData()
   // The definitions and tables are in the key because the menus and file check depend on them.
   const version = dataset && JSON.stringify([dataset.id, dataset.tables, dataset.definitions])
   const id = dataset?.id ?? ''
@@ -268,7 +310,7 @@ export function useDatasetLoad<T>(
 
 /** The live answer about total sales. Asked once per visit, and kept while moving between pages. */
 export function useHomeAnswer() {
-  const { home, startHome } = useWorkspace()
+  const { home, startHome } = useNeeded(HomeContext)
   const isEmpty = home.run === null
   useEffect(() => {
     if (!isEmpty) return

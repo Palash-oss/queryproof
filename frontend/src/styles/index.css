@@ -1,0 +1,10 @@
+/* The order matters. Astryx's `reset` styles every heading and paragraph on the page, so the app
+   comes after it. Astryx's components come after the app, so that plain rules here such as
+   `button` or `dialog` can't break them. */
+@layer reset, app, astryx-base, astryx-theme;
+
+@import './tokens.css' layer(app);
+@import './base.css' layer(app);
+@import './paper.css' layer(app);
+@import './pages.css' layer(app);
+@import './home.css' layer(app);

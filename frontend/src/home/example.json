@@ -1,0 +1,599 @@
+{
+ "answer": {
+  "dataset_id": "sample",
+  "dataset_name": "Sample shop",
+  "currency": "INR",
+  "kind": "question",
+  "question": "What are our total sales?",
+  "written_by": "prewritten",
+  "understood": null,
+  "outcome": "answered",
+  "first": {
+   "sql": "SELECT SUM(o.total) AS sales\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status <> 'cancelled'",
+   "checks": [
+    {
+     "id": "only_reads",
+     "name": "Only reads data",
+     "state": "fine",
+     "finding": "One query that reads data. Nothing can be changed.",
+     "counts": {},
+     "has_evidence": false
+    },
+    {
+     "id": "counted_twice",
+     "name": "Nothing counted twice",
+     "state": "problem",
+     "finding": "218 orders became 437 rows after joining, so some orders were added more than once.",
+     "counts": {
+      "rows": 437,
+      "different": 218
+     },
+     "has_evidence": true
+    },
+    {
+     "id": "left_out",
+     "name": "Nothing left out",
+     "state": "problem",
+     "finding": "7 orders have no match in the joined table, so they were silently dropped.",
+     "counts": {
+      "left_out": 7
+     },
+     "has_evidence": true
+    },
+    {
+     "id": "blanks",
+     "name": "No blank values",
+     "state": "fine",
+     "finding": "No blanks in total.",
+     "counts": {
+      "blank": 0
+     },
+     "has_evidence": false
+    },
+    {
+     "id": "spelling",
+     "name": "Spelling is consistent",
+     "state": "fine",
+     "finding": "“cancelled” is written one way.",
+     "counts": {},
+     "has_evidence": false
+    },
+    {
+     "id": "definition",
+     "name": "Follows “sales”",
+     "state": "fine",
+     "finding": "Only orders where status isn't “cancelled”.",
+     "counts": {
+      "outside": 0
+     },
+     "has_evidence": false
+    },
+    {
+     "id": "has_answer",
+     "name": "Has an answer",
+     "state": "fine",
+     "finding": "1 row came back.",
+     "counts": {
+      "rows": 1
+     },
+     "has_evidence": false
+    }
+   ],
+   "result": {
+    "columns": [
+     {
+      "name": "sales",
+      "type": "number"
+     }
+    ],
+    "rows": [
+     [
+      1940358.0
+     ]
+    ],
+    "truncated": false
+   },
+   "error": null,
+   "correction": {
+    "explanation": "Nothing in the query uses order_items, so the join to it was removed. This also brings back 7 orders that have no order_items. If you left them out on purpose, keep your own query.",
+    "diff": [
+     {
+      "kind": "same",
+      "text": "SELECT SUM(o.total) AS sales"
+     },
+     {
+      "kind": "same",
+      "text": "FROM orders o"
+     },
+     {
+      "kind": "removed",
+      "text": "JOIN order_items i ON i.order_id = o.id"
+     },
+     {
+      "kind": "same",
+      "text": "WHERE o.status <> 'cancelled'"
+     }
+    ],
+    "inspection": {
+     "sql": "SELECT SUM(o.total) AS sales\nFROM orders o\nWHERE o.status <> 'cancelled'",
+     "checks": [
+      {
+       "id": "only_reads",
+       "name": "Only reads data",
+       "state": "fine",
+       "finding": "One query that reads data. Nothing can be changed.",
+       "counts": {},
+       "has_evidence": false
+      },
+      {
+       "id": "counted_twice",
+       "name": "Nothing counted twice",
+       "state": "fine",
+       "finding": "One table, no joins. Nothing can repeat.",
+       "counts": {},
+       "has_evidence": false
+      },
+      {
+       "id": "blanks",
+       "name": "No blank values",
+       "state": "fine",
+       "finding": "No blanks in total.",
+       "counts": {
+        "blank": 0
+       },
+       "has_evidence": false
+      },
+      {
+       "id": "spelling",
+       "name": "Spelling is consistent",
+       "state": "fine",
+       "finding": "“cancelled” is written one way.",
+       "counts": {},
+       "has_evidence": false
+      },
+      {
+       "id": "definition",
+       "name": "Follows “sales”",
+       "state": "fine",
+       "finding": "Only orders where status isn't “cancelled”.",
+       "counts": {
+        "outside": 0
+       },
+       "has_evidence": false
+      },
+      {
+       "id": "has_answer",
+       "name": "Has an answer",
+       "state": "fine",
+       "finding": "1 row came back.",
+       "counts": {
+        "rows": 1
+       },
+       "has_evidence": false
+      }
+     ],
+     "result": {
+      "columns": [
+       {
+        "name": "sales",
+        "type": "number"
+       }
+      ],
+      "rows": [
+       [
+        832054.0
+       ]
+      ],
+      "truncated": false
+     },
+     "error": null,
+     "correction": null
+    }
+   }
+  },
+  "second": {
+   "sql": "SELECT SUM(per_customer.sales) AS sales\nFROM (\n  SELECT customer_id, SUM(total) AS sales\n  FROM orders\n  WHERE status <> 'cancelled'\n  GROUP BY customer_id\n) AS per_customer",
+   "result": {
+    "columns": [
+     {
+      "name": "sales",
+      "type": "number"
+     }
+    ],
+    "rows": [
+     [
+      832054.0
+     ]
+    ],
+    "truncated": false
+   },
+   "agrees": true
+  },
+  "label": "verified",
+  "reason": "The first query was wrong. This is the corrected answer, and a second query agrees.",
+  "ask": null,
+  "choices": [],
+  "add": null,
+  "model": null
+ },
+ "counted_twice": {
+  "columns": [
+   {
+    "name": "times_counted",
+    "type": "number"
+   },
+   {
+    "name": "id",
+    "type": "number"
+   },
+   {
+    "name": "customer_id",
+    "type": "number"
+   },
+   {
+    "name": "order_date",
+    "type": "date"
+   },
+   {
+    "name": "status",
+    "type": "text"
+   },
+   {
+    "name": "total",
+    "type": "number"
+   },
+   {
+    "name": "i.id",
+    "type": "number"
+   },
+   {
+    "name": "i.order_id",
+    "type": "number"
+   },
+   {
+    "name": "i.category",
+    "type": "text"
+   },
+   {
+    "name": "i.qty",
+    "type": "number"
+   },
+   {
+    "name": "i.price",
+    "type": "number"
+   }
+  ],
+  "rows": [
+   [
+    3,
+    1,
+    46,
+    "2026-01-01",
+    "delivered",
+    5380.0,
+    1,
+    1,
+    "Storage",
+    1,
+    780.0
+   ],
+   [
+    3,
+    1,
+    46,
+    "2026-01-01",
+    "delivered",
+    5380.0,
+    2,
+    1,
+    "Lighting",
+    2,
+    650.0
+   ],
+   [
+    3,
+    1,
+    46,
+    "2026-01-01",
+    "delivered",
+    5380.0,
+    3,
+    1,
+    "Bedding",
+    2,
+    1650.0
+   ],
+   [
+    3,
+    2,
+    5,
+    "2026-01-01",
+    "delivered",
+    4396.0,
+    4,
+    2,
+    "Kitchen",
+    2,
+    899.0
+   ],
+   [
+    3,
+    2,
+    5,
+    "2026-01-01",
+    "delivered",
+    4396.0,
+    5,
+    2,
+    "Kitchen",
+    1,
+    1299.0
+   ],
+   [
+    3,
+    2,
+    5,
+    "2026-01-01",
+    "delivered",
+    4396.0,
+    6,
+    2,
+    "Kitchen",
+    1,
+    1299.0
+   ],
+   [
+    3,
+    3,
+    3,
+    "2026-01-02",
+    "delivered",
+    9180.0,
+    7,
+    3,
+    "Storage",
+    2,
+    1450.0
+   ],
+   [
+    3,
+    3,
+    3,
+    "2026-01-02",
+    "delivered",
+    9180.0,
+    8,
+    3,
+    "Storage",
+    2,
+    350.0
+   ],
+   [
+    3,
+    3,
+    3,
+    "2026-01-02",
+    "delivered",
+    9180.0,
+    9,
+    3,
+    "Bedding",
+    2,
+    2790.0
+   ],
+   [
+    3,
+    6,
+    10,
+    "2026-01-04",
+    "delivered",
+    9248.0,
+    12,
+    6,
+    "Lighting",
+    2,
+    1850.0
+   ],
+   [
+    3,
+    6,
+    10,
+    "2026-01-04",
+    "delivered",
+    9248.0,
+    13,
+    6,
+    "Lighting",
+    1,
+    1150.0
+   ],
+   [
+    3,
+    6,
+    10,
+    "2026-01-04",
+    "delivered",
+    9248.0,
+    14,
+    6,
+    "Kitchen",
+    2,
+    2199.0
+   ]
+  ],
+  "truncated": true
+ },
+ "left_out": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "number"
+   },
+   {
+    "name": "customer_id",
+    "type": "number"
+   },
+   {
+    "name": "order_date",
+    "type": "date"
+   },
+   {
+    "name": "status",
+    "type": "text"
+   },
+   {
+    "name": "total",
+    "type": "number"
+   }
+  ],
+  "rows": [
+   [
+    30,
+    46,
+    "2026-01-19",
+    "delivered",
+    1000.0
+   ],
+   [
+    60,
+    15,
+    "2026-02-07",
+    "delivered",
+    1000.0
+   ],
+   [
+    90,
+    55,
+    "2026-02-25",
+    "delivered",
+    1000.0
+   ],
+   [
+    120,
+    36,
+    "2026-03-16",
+    "delivered",
+    1000.0
+   ],
+   [
+    150,
+    5,
+    "2026-04-04",
+    "delivered",
+    1000.0
+   ],
+   [
+    210,
+    25,
+    "2026-05-12",
+    "delivered",
+    1000.0
+   ],
+   [
+    240,
+    14,
+    "2026-05-31",
+    "delivered",
+    1000.0
+   ]
+  ],
+  "truncated": false
+ },
+ "spelling": "“Mumbai” and “mumbai” in city will be treated as different.",
+ "city": {
+  "name": "city",
+  "type": "text",
+  "row_count": 60,
+  "blanks": 0,
+  "distinct": 6,
+  "lowest": "Bengaluru",
+  "highest": "mumbai",
+  "common": [
+   {
+    "value": "Mumbai",
+    "count": 21
+   },
+   {
+    "value": "Bengaluru",
+    "count": 14
+   },
+   {
+    "value": "Pune",
+    "count": 9
+   },
+   {
+    "value": "Chennai",
+    "count": 7
+   },
+   {
+    "value": "mumbai",
+    "count": 5
+   },
+   {
+    "value": "Delhi",
+    "count": 4
+   }
+  ]
+ },
+ "order_date": {
+  "name": "order_date",
+  "type": "date",
+  "row_count": 240,
+  "blanks": 0,
+  "distinct": 151,
+  "lowest": "2026-01-01",
+  "highest": "2026-05-31",
+  "common": [
+   {
+    "value": "2026-01-01",
+    "count": 2
+   },
+   {
+    "value": "2026-01-02",
+    "count": 2
+   },
+   {
+    "value": "2026-01-04",
+    "count": 2
+   },
+   {
+    "value": "2026-01-06",
+    "count": 2
+   },
+   {
+    "value": "2026-01-07",
+    "count": 2
+   },
+   {
+    "value": "2026-01-09",
+    "count": 2
+   }
+  ]
+ },
+ "status": {
+  "name": "status",
+  "type": "text",
+  "row_count": 240,
+  "blanks": 0,
+  "distinct": 2,
+  "lowest": "cancelled",
+  "highest": "delivered",
+  "common": [
+   {
+    "value": "delivered",
+    "count": 225
+   },
+   {
+    "value": "cancelled",
+    "count": 15
+   }
+  ]
+ },
+ "order_columns": [
+  "id",
+  "customer_id",
+  "order_date",
+  "status",
+  "total"
+ ]
+}

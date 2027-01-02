@@ -3,7 +3,7 @@
 .sheet {
   position: relative;
   min-width: 0;
-  margin: 0 10px 10px 0;
+  margin: 0 8px 8px 0;
   border: 1px solid var(--edge);
   background: var(--sheet);
   box-shadow:
@@ -26,7 +26,7 @@
 }
 
 .pad {
-  padding: 30px var(--writing-end) 28px var(--writing-start);
+  padding: 32px var(--writing-end) 28px var(--writing-start);
 }
 
 .pad-title {
@@ -44,15 +44,15 @@
 }
 
 h2.asked {
-  font-size: 23px;
-  font-weight: 680;
+  font-size: var(--text-5);
+  font-weight: var(--strong);
   line-height: 1.25;
   letter-spacing: -0.015em;
 }
 
 .asked {
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--text-3);
   font-weight: 400;
   overflow-wrap: anywhere;
   text-wrap: wrap;
@@ -60,15 +60,15 @@ h2.asked {
 
 .blank {
   max-width: 22em;
-  padding: 10px 0 18px;
-  font-size: 26px;
-  font-weight: 700;
+  padding: 8px 0 16px;
+  font-size: var(--text-6);
+  font-weight: var(--heavy);
   line-height: 1.25;
   letter-spacing: -0.02em;
 }
 
 .wait {
-  font-size: 26px;
+  font-size: var(--text-6);
   line-height: 1.2;
 }
 
@@ -107,13 +107,13 @@ h2.asked {
 
 .you-get {
   display: grid;
-  gap: 10px;
-  padding-bottom: 26px;
+  gap: 8px;
+  padding-bottom: 24px;
 }
 
 .you-get li {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 
 .you-get .mark {
@@ -121,14 +121,14 @@ h2.asked {
 }
 
 .read-as {
-  margin: 10px 0 14px;
-  padding: 8px 14px;
+  margin: 8px 0 16px;
+  padding: 8px 16px;
   border-left: 4px solid var(--manila-edge);
   background: var(--manila);
 }
 
 .to-add {
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 12px 16px;
   background: var(--manila);
 }
@@ -139,14 +139,14 @@ h2.asked {
 
 .why {
   margin: 12px 0;
-  font-size: 27px;
+  font-size: var(--text-6);
   line-height: 1.28;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 
 .pad > .button {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 /* The struck number */
@@ -155,9 +155,9 @@ h2.asked {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 30px;
+  gap: 0 32px;
   container-type: inline-size;
-  margin: 4px 0 6px;
+  margin: 4px 0 8px;
 }
 
 .figure p {
@@ -167,8 +167,8 @@ h2.asked {
 
 /* Never wider than the sheet: a digit is about 0.6em wide. */
 .right-number {
-  font-size: min(clamp(46px, 7.4vw, 104px), 100cqi / (var(--characters) * 0.6));
-  font-weight: 720;
+  font-size: min(clamp(44px, 6.4vw, 88px), 100cqi / (var(--characters) * 0.6));
+  font-weight: var(--heavy);
   line-height: 1.06;
 }
 
@@ -228,7 +228,7 @@ h2.asked {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 44px;
+  gap: 8px 44px;
 }
 
 .result-head .figure {
@@ -250,7 +250,7 @@ h2.asked {
 }
 
 .result-head.no-number {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .verdict > p {
@@ -270,11 +270,11 @@ h2.asked {
 
 .stamp b {
   display: block;
-  padding: 3px 15px 4px;
+  padding: 3px 16px 4px;
   border: 1px solid;
   border-radius: 2px;
-  font-size: 25px;
-  font-weight: 800;
+  font-size: var(--text-5);
+  font-weight: var(--heavy);
   line-height: 1.15;
   letter-spacing: 0.035em;
   text-transform: uppercase;
@@ -292,7 +292,7 @@ h2.asked {
 
 .stamp-box summary {
   display: inline-block;
-  margin: 14px 0 12px;
+  margin: 16px 0 12px;
   list-style: none;
 }
 
@@ -306,14 +306,14 @@ h2.asked {
 
 .stamp-box > p {
   max-width: 26em;
-  margin-bottom: 10px;
-  padding: 10px 14px;
+  margin-bottom: 8px;
+  padding: 8px 16px;
   background: var(--wash);
-  font-size: 15.5px;
+  font-size: var(--text-2);
 }
 
 .animate ~ .verdict .stamp {
-  animation: press 0.28s 0.95s both cubic-bezier(0.3, 1.5, 0.6, 1);
+  animation: press 0.28s 0.95s both var(--ease);
 }
 
 @keyframes press {
@@ -324,7 +324,7 @@ h2.asked {
 }
 
 .pad-answer > .meta {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* Print, export and copy, kept together */
@@ -334,18 +334,18 @@ h2.asked {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 22px;
+  margin-top: 24px;
 }
 
 .tool {
   min-height: 38px;
-  padding: 6px 13px;
+  padding: 8px 12px;
   border: 1px solid var(--field-edge);
   border-radius: 3px;
   background: #fff;
   color: var(--pen-blue);
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: var(--text-2);
+  font-weight: var(--strong);
 }
 
 .tool:hover {
@@ -355,8 +355,39 @@ h2.asked {
 
 .tool-note {
   color: var(--soft-ink);
-  font-size: 15px;
+  font-size: var(--text-2);
   overflow-wrap: anywhere;
+}
+
+/* What to ask next: the same number, split */
+
+.break-down {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.break-down > span {
+  margin-right: 8px;
+  font-weight: var(--strong);
+}
+
+.break-down button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--manila-edge);
+  border-radius: 3px;
+  background: var(--manila);
+  color: var(--ink);
+  font-size: var(--text-2);
+}
+
+.break-down button:hover {
+  border-color: var(--ink);
 }
 
 /* Who did what, like the heading of an auditor's sheet */
@@ -364,13 +395,13 @@ h2.asked {
 .particulars {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  margin-left: calc(var(--margin-line) + 6px);
+  margin-left: calc(var(--margin-line) + 8px);
   border-top: 1px solid var(--rule);
   background: var(--wash);
 }
 
 .particulars > div {
-  padding: 10px 18px 11px 28px;
+  padding: 12px 20px 12px calc(var(--line-gap) - 6px);
 }
 
 .particulars > div + div {
@@ -379,7 +410,7 @@ h2.asked {
 
 .particulars dt {
   color: var(--soft-ink);
-  font-size: 14px;
+  font-size: var(--text-2);
 }
 
 .particulars dd {
@@ -392,15 +423,15 @@ h2.asked {
 }
 
 .health dd {
-  font-size: 30px;
-  font-weight: 720;
+  font-size: var(--text-6);
+  font-weight: var(--heavy);
   letter-spacing: -0.03em;
 }
 
 .checks-title {
-  padding: 22px var(--writing-end) 12px var(--writing-start);
+  padding: 24px var(--writing-end) 12px var(--writing-start);
   border-top: 1px solid var(--rule);
-  font-size: 19px;
+  font-size: var(--text-4);
 }
 
 /* The checks: marks in the margin, findings right of it */
@@ -418,7 +449,7 @@ h2.asked {
   display: grid;
   grid-template-columns: var(--margin-line) minmax(150px, 230px) minmax(0, 1fr);
   column-gap: var(--line-gap);
-  padding: 14px var(--writing-end) 14px 0;
+  padding: 16px var(--writing-end) 16px 0;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -432,14 +463,14 @@ h2.asked {
 }
 
 .lines strong {
-  font-weight: 650;
+  font-weight: var(--strong);
   overflow-wrap: anywhere;
 }
 
 .lines small {
   display: block;
   color: var(--soft-ink);
-  font-size: 15px;
+  font-size: var(--text-2);
   font-weight: 400;
 }
 
@@ -458,7 +489,7 @@ h2.asked {
 }
 
 .finding .link {
-  margin-top: 5px;
+  margin-top: 4px;
 }
 
 .finding em {
@@ -491,12 +522,12 @@ h2.asked {
 .proof {
   grid-column: 2 / -1;
   min-width: 0;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .proof-title {
   margin-bottom: 8px;
-  font-weight: 650;
+  font-weight: var(--strong);
 }
 
 .proof > .link {
@@ -519,7 +550,7 @@ h2.asked {
   }
 
   .particulars > div {
-    padding: 7px 12px 8px 18px;
+    padding: 8px 12px 8px 16px;
   }
 
   .particulars:not(.health) > div + div {
@@ -540,7 +571,7 @@ h2.asked {
   }
 
   .health dd {
-    font-size: 26px;
+    font-size: var(--text-6);
   }
 }
 
@@ -550,27 +581,27 @@ h2.asked {
   display: grid;
   grid-template-columns: var(--margin-line) minmax(0, 1fr);
   column-gap: var(--line-gap);
-  padding: 18px var(--writing-end) 22px 0;
+  padding: 16px var(--writing-end) 24px 0;
   border-top: 1px solid var(--rule);
 }
 
 .correction h3 {
-  font-size: 17px;
-  font-weight: 650;
+  font-size: var(--text-3);
+  font-weight: var(--strong);
 }
 
 .diff {
-  margin: 10px 0 14px;
+  margin: 8px 0 16px;
   padding: 8px 0;
   overflow: auto;
   background: var(--wash);
-  font: 400 14.5px/1.75 var(--mono);
+  font: 400 var(--text-2)/1.75 var(--mono);
 }
 
 .diff div {
   width: max-content;
   min-width: 100%;
-  padding: 0 14px;
+  padding: 0 16px;
   white-space: pre;
 }
 
@@ -582,7 +613,7 @@ h2.asked {
 
 .diff .added {
   color: var(--tick-green);
-  font-weight: 600;
+  font-weight: var(--strong);
 }
 
 /* SQL to read */
@@ -592,9 +623,9 @@ h2.asked {
 }
 
 .sql summary {
-  padding: 15px var(--writing-end) 15px var(--writing-start);
+  padding: 16px var(--writing-end) 16px var(--writing-start);
   color: var(--pen-blue);
-  font-weight: 620;
+  font-weight: var(--strong);
 }
 
 .sql summary:focus-visible {
@@ -606,25 +637,25 @@ h2.asked {
 }
 
 .sql h3 {
-  margin-bottom: 6px;
-  font-size: 16px;
+  margin-bottom: 8px;
+  font-size: var(--text-3);
 }
 
 .sql pre + .meta {
-  margin: -4px 0 14px;
+  margin: -4px 0 16px;
 }
 
 .sql-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 26px;
+  gap: 8px 24px;
 }
 
 pre {
   margin: 0 0 12px;
-  padding: 14px 16px;
+  padding: 16px 16px;
   background: var(--wash);
-  font: 400 14.5px/1.65 var(--mono);
+  font: 400 var(--text-2)/1.65 var(--mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -655,26 +686,26 @@ pre code {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 22px;
+  gap: 0 24px;
   margin: 24px 0 16px;
   border-bottom: 1px solid var(--rule);
 }
 
 .views button[aria-pressed] {
   margin-bottom: -1px;
-  padding: 7px 0;
+  padding: 8px 0;
   color: var(--soft-ink);
 }
 
 .views button[aria-pressed='true'] {
   box-shadow: inset 0 -3px var(--ink);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: var(--strong);
 }
 
 .pad-answer h3 {
   margin: 4px 0 8px;
-  font-size: 17px;
+  font-size: var(--text-3);
 }
 
 .chart + h3,
@@ -691,16 +722,16 @@ pre code {
 
 .chart text {
   fill: var(--ink);
-  font: 400 15px var(--sans);
+  font: 400 var(--text-2) var(--sans);
 }
 
 .chart .amount {
-  font-weight: 620;
+  font-weight: var(--strong);
 }
 
 .chart .tick {
   fill: var(--soft-ink);
-  font-size: 13px;
+  font-size: var(--text-1);
 }
 
 .chart .bar {
@@ -733,7 +764,7 @@ pre code {
 }
 
 .slip.empty {
-  padding: 14px;
+  padding: 16px;
   color: var(--soft-ink);
 }
 
@@ -745,7 +776,7 @@ pre code {
   min-width: 100%;
   border-spacing: 0;
   border-collapse: separate;
-  font-size: 15.5px;
+  font-size: var(--text-2);
 }
 
 .grid th {
@@ -755,14 +786,14 @@ pre code {
   padding: 0;
   border-bottom: 1px solid var(--edge);
   background: var(--wash);
-  font-weight: 650;
+  font-weight: var(--strong);
   text-align: left;
 }
 
 .grid .head {
   display: block;
   width: 100%;
-  padding: 8px 14px;
+  padding: 8px 16px;
   white-space: nowrap;
 }
 
@@ -773,7 +804,7 @@ pre code {
 .grid td {
   max-width: 320px;
   height: 38px;
-  padding: 0 14px;
+  padding: 0 16px;
   overflow: hidden;
   border-bottom: 1px solid var(--rule);
   text-overflow: ellipsis;
@@ -844,7 +875,7 @@ pre code {
 }
 
 .grid tr[data-repeat$='first'] .owner {
-  font-weight: 650;
+  font-weight: var(--strong);
 }
 
 .blank-cell {
@@ -876,6 +907,7 @@ pre code {
   .sheet .button,
   .sheet .link,
   .sheet .tools,
+  .sheet .break-down,
   .sheet .views {
     display: none !important;
   }
@@ -905,7 +937,7 @@ pre code {
   }
 
   .grid {
-    font-size: 9.5px;
+    font-size: var(--text-1);
   }
 
   .grid td,

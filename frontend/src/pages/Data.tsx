@@ -8,12 +8,12 @@ import { count, formatTime } from '../format'
 import { DataTable } from '../paper/DataTable'
 import { usePage } from '../router'
 import { TypeMark } from '../TypeMark'
-import { SAMPLE_ID, useDatasetLoad, useWorkspace } from '../workspace'
+import { SAMPLE_ID, useDatasetLoad, useData } from '../workspace'
 import { NeedsDataset } from './NeedsDataset'
 
 export function Data() {
   usePage('Data')
-  const { datasets, dataset, select, deleteCurrent, busy } = useWorkspace()
+  const { datasets, dataset, select, deleteCurrent, busy } = useData()
   const isSample = dataset === null || dataset.id === SAMPLE_ID
   const others =
     datasets.state === 'ready' ? datasets.value.filter((d) => d.id !== dataset?.id) : []
@@ -66,9 +66,7 @@ export function Data() {
             )}
             <FileCheck dataset={dataset} />
             <Links links={dataset.links} />
-            {dataset.tables.map((table) => (
-              <TablePreview key={`${dataset.id} ${table.name}`} table={table} />
-            ))}
+            <Tables key={dataset.id} tables={dataset.tables} />
           </>
         )}
       </NeedsDataset>
@@ -78,7 +76,7 @@ export function Data() {
 
 /** Where files go in: dropped, picked or pasted. */
 function AddBox({ isSample, children }: { isSample: boolean; children: ReactNode }) {
-  const { busy } = useWorkspace()
+  const { busy } = useData()
   const [isOver, setIsOver] = useState(false)
   return (
     <section
@@ -128,6 +126,34 @@ function Links({ links }: { links: Dataset['links'] }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+/** One table at a time, so that the page stays short however many there are. */
+function Tables({ tables }: { tables: Table[] }) {
+  const [name, setName] = useState('')
+  const table = tables.find((t) => t.name === name) ?? tables[0]
+  if (!table) return null
+  return (
+    <>
+      {tables.length > 1 && (
+        <div className="modes table-tabs" role="group" aria-label="Table to look at">
+          {tables.map((t) => (
+            <button
+              key={t.name}
+              type="button"
+              aria-pressed={t === table}
+              onClick={() => {
+                setName(t.name)
+              }}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <TablePreview key={table.name} table={table} />
+    </>
   )
 }
 

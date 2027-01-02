@@ -8,12 +8,12 @@ import {
   type Problem,
 } from '../api'
 import { usePage } from '../router'
-import { useWorkspace } from '../workspace'
+import { useData } from '../workspace'
 import { NeedsDataset } from './NeedsDataset'
 
 export function Definitions() {
   usePage('Definitions')
-  const { dataset } = useWorkspace()
+  const { dataset } = useData()
   return (
     <div className="page">
       <h1 tabIndex={-1}>Definitions</h1>
@@ -27,7 +27,7 @@ export function Definitions() {
 }
 
 function Editor({ dataset }: { dataset: Dataset }) {
-  const { setDefinitions, noteProblem } = useWorkspace()
+  const { setDefinitions, noteProblem } = useData()
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const { definitions } = dataset

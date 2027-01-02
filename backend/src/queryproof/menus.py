@@ -25,6 +25,9 @@ from queryproof.naming import (
 
 # How many of a text column's values to offer.
 MAX_VALUES = 50
+# A split into more parts than this is a list, not a breakdown.
+MAX_PARTS = 40
+MAX_BREAKDOWNS = 4
 
 type How = Literal["total", "average", "count"]
 # "during" is for dates only. Its value is a year or a month, such as 2026 or 2026-02.
@@ -82,6 +85,15 @@ class MenuChoice(BaseModel):
     highest: bool = True
 
 
+class Breakdown(BaseModel):
+    """One way to split a number that has just been worked out."""
+
+    # The split alone, such as "by customer city", and the whole question it makes.
+    words: str
+    question: str
+    choice: MenuChoice
+
+
 class BadChoice(Exception):
     """The choice isn't on the menus, or its value doesn't fit the column."""
 
@@ -127,6 +139,35 @@ def build(dataset: Dataset, definitions: list[Definition], choice: MenuChoice) -
         tables = datasets.read_tables(db)
         links = datasets.find_links(db, tables)
     return write(tables, links, definitions, choice)
+
+
+def breakdowns(
+    dataset: Dataset, definitions: list[Definition], choice: MenuChoice
+) -> list[Breakdown]:
+    """Ways to split the same number further. A split is offered only when it has a few parts
+    and no row can land in two of them, so the parts always belong to the whole."""
+    found: list[Breakdown] = []
+    with engine.connect(dataset) as db:
+        tables = {table.name: table for table in datasets.read_tables(db)}
+        links = datasets.find_links(db, list(tables.values()))
+        table = tables.get(choice.table)
+        if table is None:
+            return []
+        near = [table] + [t for t in tables.values() if _link(links, table.name, t.name)]
+        for offered in _groups(table, near):
+            group = GroupChoice(table=offered.table, column=offered.column)
+            if choice.filter and _fixes(choice.filter, group):
+                continue
+            if choice.top is None and choice.group == group:
+                continue
+            split = choice.model_copy(update={"group": group, "top": None, "highest": True})
+            plan = _plan(tables, links, definitions, split)
+            if _repeating_link(plan) or not 2 <= _parts(db, plan) <= MAX_PARTS:
+                continue
+            found.append(Breakdown(words=_by(plan), question=_question(plan), choice=split))
+            if len(found) == MAX_BREAKDOWNS:
+                break
+    return found
 
 
 def write(
@@ -288,6 +329,22 @@ def _plan(
         top=choice.top,
         highest=choice.highest,
     )
+
+
+def _fixes(chosen: FilterChoice, group: GroupChoice) -> bool:
+    """Whether the filter leaves the group only one part: one value, or one month."""
+    if (chosen.table, chosen.column) != (group.table, group.column):
+        return False
+    return chosen.op == "=" or (chosen.op == "during" and "-" in str(chosen.value))
+
+
+def _parts(db: duckdb.DuckDBPyConnection, plan: _Plan) -> int:
+    assert plan.group is not None
+    name = quote_name(plan.group_table)
+    row = db.execute(
+        f"SELECT COUNT(DISTINCT {_group_sql(plan.group, name)}) FROM {name}"
+    ).fetchone()
+    return int(row[0]) if row else 0
 
 
 def _not_on_the_menu(what: str) -> BadChoice:
@@ -584,8 +641,7 @@ def _question(plan: _Plan) -> str:
         text = f"{plan.how.capitalize()} {column} in {table}"
 
     if plan.group:
-        name = _said(plan, plan.group_table, plan.group.name)
-        text += f" by month of {name}" if plan.group.type == "date" else f" by {name}"
+        text += f" {_by(plan)}"
     if plan.filter:
         words = _OP_WORDS | (_DATE_WORDS if plan.filter.type == "date" else {})
         value = str(plan.value).lower() if isinstance(plan.value, bool) else str(plan.value)
@@ -598,6 +654,13 @@ def _question(plan: _Plan) -> str:
         which = "highest" if plan.highest else "lowest"
         text += f", {which} only" if plan.top == 1 else f", {which} {plan.top} only"
     return text
+
+
+def _by(plan: _Plan) -> str:
+    """The group in words, such as "by customer city"."""
+    assert plan.group is not None
+    name = _said(plan, plan.group_table, plan.group.name)
+    return f"by month of {name}" if plan.group.type == "date" else f"by {name}"
 
 
 def _said(plan: _Plan, table: str, column: str) -> str:

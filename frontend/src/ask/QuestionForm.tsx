@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { getQuestions } from '../api'
 import { Failure } from '../Failure'
-import { SAMPLE_ID, useDatasetLoad, useWorkspace } from '../workspace'
+import { SAMPLE_ID, useAsking, useData, useDatasetLoad } from '../workspace'
 import { FirstVisit } from './FirstVisit'
 
 /** The "/" key moves focus here. */
@@ -16,7 +16,8 @@ const plain = (text: string) =>
 
 /** A question in the person's own words, with suggestions for this dataset. */
 export function QuestionForm() {
-  const { dataset, main, question, setQuestion, aiAvailable } = useWorkspace()
+  const { dataset, aiAvailable } = useData()
+  const { main, question, setQuestion } = useAsking()
   const suggested = useDatasetLoad('questions', getQuestions)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLUListElement>(null)

@@ -31,3 +31,34 @@ test('ask the sample shop, see a wrong number struck out, then add and delete a 
   await expect(page.getByRole('heading', { name: /^tea_sales/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: /^customers/ })).toBeVisible()
 })
+
+test('ask from the home page, split the number, and reopen it with Find', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Ask the sample shop').fill('total sales in February')
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/ask')
+  await page.getByRole('button', { name: 'by customer city' }).click()
+  // "Mumbai" and "mumbai" are two bars, so this must not be called Verified.
+  const split = page.getByRole('region', { name: /by customer city, where order date is in February/ })
+  await expect(split.getByText('Check this', { exact: true })).toBeVisible()
+
+  // The component library behind Find must not restyle the page it opens over.
+  const heading = page.getByRole('heading', { level: 1, includeHidden: true })
+  const sizeOf = () => heading.evaluate((h1) => getComputedStyle(h1).fontSize)
+  const before = await sizeOf()
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox').fill('february')
+  await expect(page.getByRole('option').first()).toBeVisible()
+  expect(await sizeOf()).toBe(before)
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/answers/*')
+})
+
+test('on a phone, a question from the home page lands on its answer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByLabel('Ask the sample shop').fill('total sales in February')
+  await page.keyboard.press('Enter')
+  await page.waitForURL('**/ask')
+  await expect(page.getByRole('region', { name: 'total sales in February' }).getByText('Verified', { exact: true })).toBeInViewport()
+})

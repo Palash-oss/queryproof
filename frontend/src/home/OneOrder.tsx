@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { getEvidence } from '../api'
 import { formatNumber, LABEL_WORDS } from '../format'
 import { StampMark } from '../paper/Stamp'
-import { useLoad } from '../useLoad'
-import type { Runner } from '../useRun'
-import { findRepeatedOrder, inWords, wholeShop, type RepeatedOrder, type WholeShop } from './example'
+import {
+  EXAMPLE,
+  EXAMPLE_ANSWER,
+  findRepeatedOrder,
+  inWords,
+  wholeShop,
+  type RepeatedOrder,
+  type WholeShop,
+} from './example'
 
 const STEP_MS = 2600
 const LAST = 4
@@ -13,39 +18,12 @@ const wantsStill = () =>
   typeof IntersectionObserver === 'undefined' ||
   matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** The home page's demonstration. Every value in it comes from the sample shop's own answer. */
-export function OneOrder({ home, onRetry }: { home: Runner; onRetry: () => void }) {
-  const answer = home.run?.answer ?? null
-  const shop = answer && wholeShop(answer)
-  const rows = useLoad(answer && shop ? `one-order ${answer.id}` : null, () =>
-    getEvidence(answer?.id ?? '', 'counted_twice', 0, 50),
-  )
-  const order = rows.state === 'ready' ? findRepeatedOrder(rows.value) : null
-  const failed = home.run?.problem ?? (rows.state === 'failed' ? rows.problem : null)
-  const hasNoExample = (answer && !shop) || (rows.state === 'ready' && !order)
+const SHOP = wholeShop(EXAMPLE_ANSWER)
+const ORDER = findRepeatedOrder(EXAMPLE.counted_twice)
 
-  if (shop && order) return <Steps order={order} shop={shop} />
-  return (
-    <section className="sheet demo" aria-label="An example">
-      <div className="pad demo-wait">
-        {failed ? (
-          <>
-            <p className="blank">{failed.message}</p>
-            <p>{failed.fix}</p>
-            <button type="button" className="button" onClick={rows.state === 'failed' ? rows.retry : onRetry}>
-              Try again
-            </button>
-          </>
-        ) : (
-          <p className="blank">
-            {hasNoExample
-              ? 'The sample shop has no repeated order to show right now. The full answer is further down.'
-              : 'Opening the sample shop…'}
-          </p>
-        )}
-      </div>
-    </section>
-  )
+/** The home page's demonstration. Every value in it comes from a real run on the sample shop. */
+export function OneOrder() {
+  return SHOP && ORDER && <Steps order={ORDER} shop={SHOP} />
 }
 
 function Steps({ order, shop }: { order: RepeatedOrder; shop: WholeShop }) {

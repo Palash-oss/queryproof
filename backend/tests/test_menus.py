@@ -451,3 +451,64 @@ def test_two_definitions_of_one_column_both_apply(sample: Dataset) -> None:
     both = answer(sample, total, [*SALES, march])
 
     assert both[0][0] < answer(sample, total, SALES)[0][0]
+
+
+# --- Breaking a number down -------------------------------------------------------------
+
+
+def split_by(dataset: Dataset, **choice: Any) -> list[str]:
+    found = menus.breakdowns(dataset, starting_definitions(), MenuChoice(**choice))
+    return [one.words for one in found]
+
+
+ALL_SALES: dict[str, Any] = {"how": "total", "table": "orders", "column": "total"}
+
+
+def test_a_total_can_be_split_by_what_it_is_linked_to(sample: Dataset) -> None:
+    words = split_by(sample, **ALL_SALES)
+    assert "by month of order date" in words
+    assert "by customer city" in words
+
+
+def test_a_split_that_would_repeat_rows_is_never_offered(sample: Dataset) -> None:
+    # One order has items in several categories, so its total belongs to none of them alone.
+    assert not [words for words in split_by(sample, **ALL_SALES) if "category" in words]
+
+
+def test_the_split_already_shown_is_not_offered_again(sample: Dataset) -> None:
+    city = {"table": "customers", "column": "city"}
+    assert "by customer city" not in split_by(sample, **ALL_SALES, group=city)
+    # But a single winner can be opened up into the whole list.
+    assert "by customer city" in split_by(sample, **ALL_SALES, group=city, top=1)
+
+
+def test_a_column_fixed_by_the_filter_is_not_a_split(sample: Dataset) -> None:
+    mumbai = {"table": "customers", "column": "city", "op": "=", "value": "Mumbai"}
+    words = split_by(sample, **ALL_SALES, filter=mumbai)
+    assert "by customer city" not in words
+    assert "by month of order date" in words
+
+
+def test_one_month_is_not_split_by_month_but_a_year_is(sample: Dataset) -> None:
+    when = {"table": "orders", "column": "order_date", "op": "during"}
+    by_month = "by month of order date"
+    assert by_month not in split_by(sample, **ALL_SALES, filter={**when, "value": "2026-02"})
+    assert by_month in split_by(sample, **ALL_SALES, filter={**when, "value": "2026"})
+
+
+def test_a_column_with_one_value_or_very_many_is_not_a_split(make: MakeDataset) -> None:
+    rows = "\n".join(f"{i},name {i},India,{'a' if i % 2 else 'b'},{i}" for i in range(1, 80))
+    dataset = make(sales=f"id,person,country,kind,amount\n{rows}")
+    found = menus.breakdowns(dataset, [], MenuChoice(how="total", table="sales", column="amount"))
+    assert [one.words for one in found] == ["by kind"]
+
+
+def test_every_split_offered_adds_up_and_counts_nothing_twice(sample: Dataset) -> None:
+    definitions = starting_definitions()
+    for one in menus.breakdowns(sample, definitions, MenuChoice(**ALL_SALES)):
+        pair = menus.build(sample, definitions, one.choice)
+        first = inspect(sample, pair.first_sql, definitions)
+        second = inspect(sample, pair.second_sql, definitions)
+        assert first.result is not None and second.result is not None
+        assert results_agree(first.result, second.result)
+        assert "counted_twice" not in [c.id for c in first.checks if c.state == "problem"]
