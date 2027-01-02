@@ -6,7 +6,7 @@ import { usePaperActions } from '../ask/usePaperActions'
 import { Mark } from '../paper/Mark'
 import { WorkingPaper } from '../paper/WorkingPaper'
 import { navigate, useAddress, usePage } from '../router'
-import { SAMPLE_ID, useWorkspace } from '../workspace'
+import { SAMPLE_ID, useAsking, useData } from '../workspace'
 import { NeedsDataset } from './NeedsDataset'
 
 const MODES = [
@@ -35,13 +35,16 @@ export function Ask() {
   const asked = address.searchParams.get('mode')
   const mode = MODES.find((m) => m.id === asked) ?? MODES[0]
   usePage(mode.id === 'question' ? 'Ask' : mode.title)
-  const { dataset, main } = useWorkspace()
+  const { dataset } = useData()
+  const { main } = useAsking()
   const { run } = main
   const actions = usePaperActions(run?.request ?? null)
 
   // On a phone the paper is below the question, so bring it into view when a new answer starts.
+  // An answer still being worked out on arrival was just asked for on another page.
   const paper = useRef<HTMLDivElement>(null)
-  const seen = useRef(run?.request)
+  const isRunning = run !== null && !run.answer && !run.problem
+  const seen = useRef(isRunning ? undefined : run?.request)
   const request = run?.request
   useEffect(() => {
     if (request === seen.current) return

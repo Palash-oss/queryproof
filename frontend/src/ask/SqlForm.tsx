@@ -2,7 +2,7 @@ import { lazy, Suspense, useId, useState } from 'react'
 import { ColumnDialog } from '../data/ColumnDialog'
 import { formatNumber } from '../format'
 import { TypeMark } from '../TypeMark'
-import { useWorkspace } from '../workspace'
+import { useAsking, useData } from '../workspace'
 import { useCheckSql } from './usePaperActions'
 
 // The editor is the heaviest part of the app, so it loads only when it's needed.
@@ -10,7 +10,8 @@ const SqlEditor = lazy(() => import('./SqlEditor'))
 
 /** Check a query that came from somewhere else. */
 export function SqlForm() {
-  const { dataset, sql, setSql } = useWorkspace()
+  const { dataset } = useData()
+  const { sql, setSql } = useAsking()
   const check = useCheckSql()
   const hintId = useId()
   const [isEmpty, setIsEmpty] = useState(false)

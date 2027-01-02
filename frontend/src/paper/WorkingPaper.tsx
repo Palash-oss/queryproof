@@ -1,4 +1,5 @@
 import { useId, useRef, type ReactNode } from 'react'
+import type { Breakdown } from '../api'
 import type { Run } from '../useRun'
 import { AnswerBody } from './AnswerBody'
 import { CheckLine } from './CheckLine'
@@ -11,6 +12,8 @@ export interface PaperActions {
   useSql: (sql: string) => void
   /** Puts SQL in the editor without running it. */
   editSql: (sql: string) => void
+  /** Splits the number further, such as by city. */
+  breakDown: (split: Breakdown) => void
   /** Answers "Best by what?". */
   choose: (choice: string) => void
 }

@@ -9,7 +9,7 @@ import { readAnswer } from '../paper/reading'
 import { Sql } from '../paper/Sql'
 import { usePage } from '../router'
 import { useLoad } from '../useLoad'
-import { HOME_QUESTION, SAMPLE_ID, useDatasetLoad, useHomeAnswer, useWorkspace } from '../workspace'
+import { HOME_QUESTION, SAMPLE_ID, useDatasetLoad, useHomeAnswer, useData } from '../workspace'
 import { readBenchmark } from './benchmark'
 import { ScoreSheet } from './ScoreSheet'
 import { NeedsDataset } from './NeedsDataset'
@@ -64,7 +64,7 @@ function Tricks() {
           >
             <b>{trick.name}</b>
             <span>{trick.what}</span>
-            <code aria-hidden="true">{trick.sql.split('\n').slice(0, 3).join('\n')}</code>
+            <code aria-hidden="true">{trick.sql}</code>
           </button>
         ))}
       </div>
@@ -73,7 +73,7 @@ function Tricks() {
 }
 
 function OwnAi() {
-  const { dataset } = useWorkspace()
+  const { dataset } = useData()
   return (
     <section className="paper">
       <h2>Test the AI you already use</h2>
@@ -204,7 +204,7 @@ function SqlFromAi({ datasetId }: { datasetId: string }) {
 }
 
 function OwnFile() {
-  const { openPractice, busy } = useWorkspace()
+  const { openPractice, busy } = useData()
   return (
     <section className="paper">
       <h2>Test it on your own file</h2>

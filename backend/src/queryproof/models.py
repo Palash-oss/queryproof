@@ -11,6 +11,7 @@ type CheckId = Literal[
     "only_reads",
     "counted_twice",
     "left_out",
+    "suspect_rows",
     "blanks",
     "dates",
     "spelling",
@@ -101,8 +102,11 @@ class FileFinding(BaseModel):
     kind: Literal[
         "repeated_rows",
         "repeated_id",
+        "total_row",
         "blanks",
         "mixed_spelling",
+        "misspelling",
+        "mixed_dates",
         "text_among_numbers",
         "unusual_values",
         "future_dates",
@@ -112,6 +116,8 @@ class FileFinding(BaseModel):
     column: str | None
     finding: str
     counts: dict[str, int] = {}
+    # What the button that repairs every one of these rows says. None when only a person can tell.
+    repair: str | None = None
     evidence_sql: str
 
 

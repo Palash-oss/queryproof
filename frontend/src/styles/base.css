@@ -1,52 +1,3 @@
-/* Colours, type and spacing come from docs/DESIGN.md. */
-:root {
-  color-scheme: light;
-  --ledger: #dbe6dd;
-  --ledger-dark: #cfdcd2;
-  --sheet: #fafcf8;
-  --wash: #edf3ec;
-  --edge: #a9bfb0;
-  --rule: #c6d6cb;
-  --rule-on-ledger: #b5c8ba;
-  --field-edge: #5f7d6c;
-  --margin: #dc8f85;
-  --cloth: #153f36;
-  --cloth-deep: #0e2e28;
-  --cloth-soft: #c3d8cd;
-  --manila: #f2e6c8;
-  --manila-edge: #cdb987;
-  --shade: rgb(14 46 40 / 0.14);
-  --ink: #13213a;
-  --soft-ink: #4a596d;
-  --red-pencil: #b3261b;
-  --tick-green: #0c5c45;
-  --amber: #7a4700;
-  --pen-blue: #1a3f97;
-  --pen-blue-dark: #122e72;
-  --sql-keyword: #7a2b78;
-  --sql-string: #0c5c45;
-  --sql-number: #1a3f97;
-  --sql-comment: #5d6b80;
-  --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-  --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, Consolas, monospace;
-  --page-gutter: clamp(16px, 4vw, 56px);
-  --wide: 1400px;
-
-  /* Where the double margin line sits on the sheet, and where writing starts and ends. */
-  --margin-line: 62px;
-  --line-gap: 34px;
-  --writing-start: calc(var(--margin-line) + var(--line-gap));
-  --writing-end: 34px;
-}
-
-@media (max-width: 640px) {
-  :root {
-    --margin-line: 40px;
-    --line-gap: 18px;
-    --writing-end: 16px;
-  }
-}
-
 *,
 *::before,
 *::after {
@@ -58,7 +9,7 @@ body {
   background: var(--ledger);
   overflow-wrap: break-word;
   color: var(--ink);
-  font: 400 17px/1.5 var(--sans);
+  font: 400 var(--text-3)/1.5 var(--sans);
   font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -83,11 +34,6 @@ ol {
 h1,
 h2 {
   text-wrap: balance;
-}
-
-h1,
-main {
-  outline: none;
 }
 
 button,
@@ -120,6 +66,14 @@ summary {
   outline-offset: 2px;
 }
 
+/* These take focus so that a new page is announced. Nothing can be done with them. */
+h1:focus-visible,
+main:focus-visible,
+h1,
+main {
+  outline: none;
+}
+
 ::placeholder {
   color: var(--soft-ink);
   opacity: 1;
@@ -147,7 +101,7 @@ input[type='checkbox'] {
   top: -60px;
   left: 16px;
   z-index: 10;
-  padding: 10px 16px;
+  padding: 8px 16px;
   background: var(--sheet);
   color: var(--pen-blue);
 }
@@ -173,7 +127,7 @@ input[type='checkbox'] {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 0 34px;
+  gap: 0 32px;
   max-width: calc(var(--wide) + 2 * var(--page-gutter));
   min-height: 64px;
   margin: auto;
@@ -187,8 +141,8 @@ input[type='checkbox'] {
   gap: 8px;
   padding: 8px 0;
   color: #fff;
-  font-size: 23px;
-  font-weight: 760;
+  font-size: var(--text-5);
+  font-weight: var(--heavy);
   letter-spacing: -0.025em;
   text-decoration: none;
 }
@@ -208,8 +162,8 @@ nav {
 }
 
 nav a {
-  margin-top: 10px;
-  padding: 8px 16px 18px;
+  margin-top: 8px;
+  padding: 8px 16px 16px;
   color: var(--cloth-soft);
   line-height: 28px;
   text-decoration: none;
@@ -224,13 +178,38 @@ nav a[aria-current='page'] {
   border-radius: 5px 5px 0 0;
   background: var(--ledger);
   color: var(--ink);
-  font-weight: 680;
+  font-weight: var(--strong);
+}
+
+/* Opens Find. Quiet, because most people use it from the keyboard. */
+.find {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1.5px solid #7fa596;
+  border-radius: 4px;
+  color: var(--cloth-soft);
+}
+
+.find:hover {
+  background: var(--cloth-deep);
+  color: #fff;
+}
+
+.find kbd {
+  padding: 0 8px;
+  border-radius: 3px;
+  background: var(--cloth-deep);
+  font: 500 var(--text-1)/20px var(--mono);
 }
 
 .dataset {
   align-self: center;
   max-width: 17em;
-  margin-left: auto;
   overflow: hidden;
   color: var(--cloth-soft);
   text-overflow: ellipsis;
@@ -239,7 +218,7 @@ nav a[aria-current='page'] {
 
 select.dataset {
   height: 44px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1.5px solid #7fa596;
   border-radius: 4px;
   background: var(--cloth-deep);
@@ -282,10 +261,10 @@ main > .ask {
 .foot-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 18px 60px;
+  gap: 16px 60px;
   max-width: calc(var(--wide) + 2 * var(--page-gutter));
   margin: auto;
-  padding: 38px var(--page-gutter) 44px;
+  padding: 40px var(--page-gutter) 44px;
 }
 
 .foot strong {
@@ -295,7 +274,7 @@ main > .ask {
 .foot ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 22px;
+  gap: 8px 24px;
 }
 
 .foot a {
@@ -306,7 +285,7 @@ main > .ask {
 
 .foot-small {
   grid-column: 1 / -1;
-  font-size: 15px;
+  font-size: var(--text-2);
 }
 
 @media (max-width: 900px) {
@@ -318,7 +297,7 @@ main > .ask {
 
   .brand {
     margin-right: auto;
-    font-size: 21px;
+    font-size: var(--text-4);
   }
 
   .dataset {
@@ -329,24 +308,33 @@ main > .ask {
   select.dataset {
     max-width: 108px;
     padding: 0 2px 0 8px;
-    font-size: 16px;
+    font-size: var(--text-3);
+  }
+
+  .find {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .find kbd {
+    display: none;
   }
 
   .menu-button {
     display: block;
     order: 2;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 16px;
     border: 1.5px solid #7fa596;
     border-radius: 4px;
-    font-weight: 620;
+    font-weight: var(--strong);
   }
 
   nav {
     display: none;
     order: 3;
     width: 100%;
-    padding-bottom: 14px;
+    padding-bottom: 16px;
   }
 
   nav.open {
@@ -355,13 +343,13 @@ main > .ask {
 
   nav a {
     margin: 0;
-    padding: 9px 4px;
+    padding: 8px 4px;
     border-top: 1px solid #38665a;
-    font-size: 19px;
+    font-size: var(--text-4);
   }
 
   nav a[aria-current='page'] {
-    padding-left: 14px;
+    padding-left: 16px;
     border-radius: 0;
   }
 
@@ -376,7 +364,7 @@ main > .ask {
 
   .foot a {
     display: inline-block;
-    padding: 6px 0;
+    padding: 8px 0;
   }
 }
 
@@ -384,11 +372,11 @@ main > .ask {
 
 .button {
   display: inline-block;
-  padding: 11px 20px;
+  padding: 12px 20px;
   border-radius: 4px;
   background: var(--pen-blue);
   color: #fff;
-  font-weight: 620;
+  font-weight: var(--strong);
   text-decoration: none;
   box-shadow: 0 2px 0 var(--pen-blue-dark);
 }
@@ -399,8 +387,8 @@ main > .ask {
 }
 
 .button.big {
-  padding: 14px 24px;
-  font-size: 19px;
+  padding: 16px 24px;
+  font-size: var(--text-4);
 }
 
 .button:hover:not(:disabled) {
@@ -419,7 +407,7 @@ main > .ask {
 
 .button.full {
   width: 100%;
-  margin-top: 10px;
+  margin-top: 8px;
   text-align: center;
 }
 
@@ -433,7 +421,7 @@ main > .ask {
 
 .link {
   color: var(--pen-blue);
-  font-weight: 600;
+  font-weight: var(--strong);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
@@ -454,8 +442,8 @@ main > .ask {
 
 .box {
   height: 54px;
-  padding: 0 15px;
-  font-size: 18px;
+  padding: 0 16px;
+  font-size: var(--text-3);
 }
 
 .field {
@@ -466,8 +454,8 @@ main > .ask {
 
 .area {
   height: 176px;
-  padding: 12px 14px;
-  font: 400 14px/1.5 var(--mono);
+  padding: 12px 16px;
+  font: 400 var(--text-2)/1.5 var(--mono);
   resize: vertical;
 }
 
@@ -482,7 +470,7 @@ main > .ask {
 .hint,
 .meta {
   color: var(--soft-ink);
-  font-size: 15px;
+  font-size: var(--text-2);
 }
 
 .hint {
@@ -505,9 +493,9 @@ main > .ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin: 14px 0;
-  padding: 12px 14px;
+  gap: 8px 16px;
+  margin: 16px 0;
+  padding: 12px 16px;
   border-left: 4px solid var(--pen-blue);
   background: var(--sheet);
 }
@@ -528,13 +516,13 @@ main > .note {
 }
 
 main > [role='status']:not(:empty) {
-  padding-top: 18px;
+  padding-top: 16px;
 }
 
 main > .note.error {
   max-width: var(--wide);
-  margin: 18px auto 0;
-  padding-inline: 14px;
+  margin: 16px auto 0;
+  padding-inline: 16px;
 }
 
 .note.manila {
@@ -546,7 +534,7 @@ main > .note.error {
   display: inline-block;
   width: 15px;
   height: 15px;
-  margin-right: 10px;
+  margin-right: 8px;
   border: 3px solid var(--pen-blue);
   border-right-color: transparent;
   border-radius: 50%;
@@ -566,7 +554,7 @@ main > .note.error {
 .type {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-family: var(--sans);
 }
 
@@ -576,7 +564,7 @@ main > .note.error {
   border: 1px solid currentcolor;
   border-radius: 2px;
   color: var(--soft-ink);
-  font: 600 12px/18px var(--mono);
+  font: 600 var(--text-1)/18px var(--mono);
   text-align: center;
 }
 
@@ -598,7 +586,7 @@ main > .note.error {
   display: inline-block;
   width: 110px;
   height: 10px;
-  margin-right: 10px;
+  margin-right: 8px;
   background: var(--ledger);
 }
 
@@ -617,7 +605,7 @@ main > .note.error {
   grid-template-columns: minmax(0, 9em) minmax(40px, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 5px 0;
+  padding: 4px 0;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -655,31 +643,31 @@ dialog::backdrop {
 }
 
 .dialog-body {
-  padding: 26px 28px;
+  padding: 24px 28px;
 }
 
 .dialog-body h2 {
-  font-size: 24px;
+  font-size: var(--text-5);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
 .dialog-body label {
   display: grid;
-  gap: 5px;
+  gap: 4px;
 }
 
 .dialog-buttons {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
 }
 
 .profile {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px 24px;
+  gap: 8px 24px;
 }
 
 .profile dt {
@@ -698,8 +686,8 @@ dialog::backdrop {
   place-items: center;
   outline: 3px dashed var(--pen-blue);
   background: rgb(242 230 200 / 0.94);
-  font-size: 34px;
-  font-weight: 740;
+  font-size: var(--text-7);
+  font-weight: var(--heavy);
   letter-spacing: -0.02em;
   text-align: center;
   pointer-events: none;
@@ -707,7 +695,7 @@ dialog::backdrop {
 
 .drop-zone small {
   display: block;
-  font-size: 18px;
+  font-size: var(--text-3);
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -720,4 +708,40 @@ dialog::backdrop {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A phone has no room for the data's name beside Find and the menu button. The Data page has
+   links to change it. */
+@media (max-width: 480px) {
+  .dataset,
+  select.dataset {
+    display: none;
+  }
+}
+
+/* Find is Astryx's command palette. These are its own tokens, set to the ledger's paper, ink and
+   pen. They are set here and not with Astryx's Theme, which restyles the whole page. */
+.find-box {
+  color-scheme: light;
+  font-family: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --color-accent: #1a3f97;
+  --color-accent-muted: #e4eaf7;
+  --color-background-surface: #fafcf8;
+  --color-background-popover: #fafcf8;
+  --color-background-body: #dbe6dd;
+  --color-background-muted: #edf3ec;
+  --color-border: #c6d6cb;
+  --color-border-emphasized: #5f7d6c;
+  --color-text-primary: #13213a;
+  --color-text-secondary: #4a596d;
+  --color-icon-primary: #13213a;
+  --color-icon-secondary: #4a596d;
+  --color-overlay: rgb(14 46 40 / 0.6);
+  --color-overlay-hover: #edf3ec;
+  --font-family-body: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-family-heading: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-family-code: 'Atkinson Hyperlegible Mono Variable', monospace;
+  --radius-container: 4px;
+  --radius-element: 4px;
+  --radius-inner: 4px;
 }

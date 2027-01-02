@@ -16,10 +16,12 @@ interface Props {
   counts: Record<string, number>
   /** Null when there are no rows to show. */
   evidence: Evidence | null
+  /** A button that does something about it. */
+  action?: ReactNode
 }
 
 /** One line of the paper: the mark in the margin, the finding, and the rows that prove it. */
-export function CheckLine({ id, state, name, detail, finding, counts, evidence }: Props) {
+export function CheckLine({ id, state, name, detail, finding, counts, evidence, action }: Props) {
   const slipId = useId()
   const isOpen = evidence?.open.has(id) ?? false
   const wrong = state === 'problem' || state === 'stopped'
@@ -49,6 +51,7 @@ export function CheckLine({ id, state, name, detail, finding, counts, evidence }
             <span className="hidden">for {name}</span>
           </button>
         )}
+        {action}
       </div>
       {evidence && isOpen && (
         <div className="proof" id={slipId}>

@@ -17,6 +17,25 @@ Open https://queryproof-beta.vercel.app. Nothing to install and no account. The 
 | 11 | **History**, then open the same site in a private window | Your answers here, and none of them there |
 | 12 | **Data**, then **Delete now** | Your file and its answers are gone |
 | 13 | Open the site on your phone | Everything fits without scrolling sideways |
+| 14 | **Ask** "total sales in February", then **by customer city** under "Break it down" | ₹1,57,921 is Verified, but the split says Check this, because "Mumbai" and "mumbai" are separate |
+| 15 | Press Ctrl K, type "feb" and press Enter | The first match opens |
+| 16 | **History**, then search or pick a label | Only the matching answers |
+
+## Clean up a messy file
+
+1. **Data**, then **Paste a table**, and paste this:
+
+   ```
+   Order ID	City	Amount
+   1	Mumbai	1000
+   2	Pune	2000
+   2	Pune	2000
+   3	mumbai	500
+   Total		5500
+   ```
+
+2. File check finds the total row, the copied row and the mixed spelling. Ask for the total amount: Check this.
+3. Press the button on each of the three, then ask again: 3,500, Verified.
 
 ## Test your own AI
 

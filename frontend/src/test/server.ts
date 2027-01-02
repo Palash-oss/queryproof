@@ -203,6 +203,7 @@ export function startServer(routes: Record<string, Reply> = {}) {
     'GET /api/datasets/:id/ai-message': () => Response.json({ message: 'Write one query' }),
     'GET /api/answers': () => Response.json([]),
     'GET /api/answers/:id/evidence/:check': () => Response.json(evidence),
+    'GET /api/answers/:id/breakdowns': () => Response.json([]),
     'GET /api/benchmark': () => problem(404, 'no_benchmark', 'No benchmark yet.'),
     'POST /api/answers': () => streamOf(eventsFor(verified)),
     ...routes,

@@ -7,16 +7,18 @@ is then only a copy: a server that doesn't have it, or has an older one, fetches
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from queryproof import datasets, file_check, hosting
+from queryproof import datasets, file_check, hosting, repairs
 from queryproof.datasets import DatasetUnavailable, LoadedFiles
 from queryproof.errors import Refused, dataset_not_found
 from queryproof.models import Dataset, FileFinding, Link, Table
 from queryproof.records import KEEP_DATASETS_FOR, DatasetChanged, Records, StoredDataset
+from queryproof.repairs import NothingToRepair
 
 log = logging.getLogger(__name__)
 
@@ -103,9 +105,46 @@ class Library:
             raise
 
     def add_files(self, session_id: str, dataset_id: str, files: Files) -> StoredDataset:
+        return self._change(
+            session_id,
+            dataset_id,
+            lambda before: datasets.add_files(before, files, keep_old=True),
+        )
+
+    def repair(
+        self, session_id: str, dataset_id: str, kind: str, table: str, column: str | None
+    ) -> StoredDataset:
+        """Repair every row behind one finding of the file check."""
+
+        def work(before: Dataset) -> LoadedFiles:
+            finding = next(
+                (
+                    f
+                    for f in self.findings(before)
+                    if (f.kind, f.table, f.column) == (kind, table, column) and f.repair
+                ),
+                None,
+            )
+            try:
+                if finding is None:
+                    raise NothingToRepair
+                return datasets.change(before, lambda db: repairs.repair(db, finding))
+            except NothingToRepair as error:
+                raise Refused(
+                    409,
+                    "nothing_to_repair",
+                    "There's nothing left to fix here.",
+                    "Reload the page to see the file check again.",
+                ) from error
+
+        return self._change(session_id, dataset_id, work)
+
+    def _change(
+        self, session_id: str, dataset_id: str, work: Callable[[Dataset], LoadedFiles]
+    ) -> StoredDataset:
         for _ in range(TRIES):
             before = self.stored(session_id, dataset_id)
-            loaded = datasets.add_files(before.dataset, files, keep_old=True)
+            loaded = work(before.dataset)
             loaded.notes[:0] = before.notes
             try:
                 after = self._records.update_dataset(

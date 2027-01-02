@@ -110,8 +110,11 @@ export interface FileFinding {
   kind:
     | 'repeated_rows'
     | 'repeated_id'
+    | 'total_row'
     | 'blanks'
     | 'mixed_spelling'
+    | 'misspelling'
+    | 'mixed_dates'
     | 'text_among_numbers'
     | 'unusual_values'
     | 'future_dates'
@@ -120,6 +123,8 @@ export interface FileFinding {
   column: string | null
   finding: string
   counts: Record<string, number>
+  /** What the button that repairs these rows says. Null when only a person can tell. */
+  repair: string | null
 }
 
 export interface ColumnProfile {
@@ -159,6 +164,14 @@ export interface MenuChoice {
   /** Keeps only this many groups: the highest, or the lowest when `highest` is false. */
   top?: number
   highest?: boolean
+}
+
+/** One way to split a number that has just been worked out. */
+export interface Breakdown {
+  /** The split alone, such as "by customer city". */
+  words: string
+  question: string
+  choice: MenuChoice
 }
 
 export interface PastAnswer {
@@ -332,6 +345,12 @@ export const getColumn = (id: string, table: string, column: string, signal?: Ab
 export const getFileCheck = (id: string, signal?: AbortSignal) =>
   get<FileFinding[]>(`/api/datasets/${part(id)}/file-check`, signal)
 
+/** Repairs every row behind one finding, in the copy kept on this site. */
+export const repairFinding = async (id: string, { kind, table, column }: FileFinding) =>
+  read<Dataset>(
+    await send(`/api/datasets/${part(id)}/repairs`, asJson('POST', { kind, table, column })),
+  )
+
 export const getFileCheckEvidence = (id: string, index: number, offset: number, limit: number) =>
   get<Result>(
     `/api/datasets/${part(id)}/file-check/${String(index)}/evidence?${page(offset, limit)}`,
@@ -357,6 +376,9 @@ export const getAiMessage = (id: string, question: string, signal?: AbortSignal)
 export const getHistory = (signal?: AbortSignal) => get<PastAnswer[]>('/api/answers', signal)
 export const getAnswer = (id: string, signal?: AbortSignal) =>
   get<Answer>(`/api/answers/${part(id)}`, signal)
+
+export const getBreakdowns = (answerId: string, signal?: AbortSignal) =>
+  get<Breakdown[]>(`/api/answers/${part(answerId)}/breakdowns`, signal)
 
 export const getEvidence = (answerId: string, check: string, offset: number, limit: number) =>
   get<Result>(`/api/answers/${part(answerId)}/evidence/${part(check)}?${page(offset, limit)}`)

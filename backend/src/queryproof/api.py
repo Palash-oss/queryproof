@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
@@ -38,7 +38,7 @@ from queryproof.guard import Guard, log_unexpected, set_up_logging
 from queryproof.hosting import whole_number
 from queryproof.library import DEFAULT_STORED_MB, SWEEP_SECONDS, Library
 from queryproof.limits import Limits, QuerySlots, RateLimiter, SharedRateLimiter, client_ip
-from queryproof.menus import MenuChoice, MenuOptions
+from queryproof.menus import Breakdown, MenuChoice, MenuOptions
 from queryproof.models import CheckId, Dataset, Definition, Link, Result, Table
 from queryproof.plain_questions import NotUnderstood
 from queryproof.records import Records, StoredDataset, database_url
@@ -98,6 +98,14 @@ class DatasetInfo(BaseModel):
     definitions: list[Definition]
     delete_at: datetime | None
     notes: list[str]
+
+
+class Repair(BaseModel):
+    """Which finding of the file check to repair."""
+
+    kind: str = Field(max_length=40)
+    table: str = Field(max_length=200)
+    column: str | None = Field(default=None, max_length=200)
 
 
 class SuggestedQuestion(BaseModel):
@@ -220,6 +228,7 @@ def _add_dataset_routes(app: FastAPI, services: Services) -> None:
     library, records, slots = services.library, services.records, services.slots
     reader = Depends(_visitor(services, "read"))
     uploader = Depends(_visitor(services, "upload"))
+    repairer = Depends(_visitor(services, "repair"))
 
     def info(session_id: str, stored: StoredDataset) -> DatasetInfo:
         return DatasetInfo(
@@ -342,6 +351,15 @@ def _add_dataset_routes(app: FastAPI, services: Services) -> None:
                 raise _no_evidence()
             return page.of(dataset, findings[index].evidence_sql)
 
+    @app.post("/api/datasets/{dataset_id}/repairs")
+    def repair(dataset_id: str, wanted: Repair, visitor: Visitor = repairer) -> DatasetInfo:
+        _refuse_sample(dataset_id)
+        with slots.slot():
+            stored = library.repair(
+                visitor.session_id, dataset_id, wanted.kind, wanted.table, wanted.column
+            )
+        return info(visitor.session_id, stored)
+
     @app.get("/api/datasets/{dataset_id}/questions")
     def questions(dataset_id: str, visitor: Visitor = reader) -> list[SuggestedQuestion]:
         if dataset_id == datasets.SAMPLE_ID:
@@ -431,6 +449,14 @@ def _add_answer_routes(app: FastAPI, services: Services) -> None:
     @app.get("/api/answers/{answer_id}")
     def get_answer(answer_id: str, visitor: Visitor = reader) -> Any:
         return public(find(visitor, answer_id))
+
+    @app.get("/api/answers/{answer_id}/breakdowns")
+    def breakdowns(answer_id: str, visitor: Visitor = reader) -> list[Breakdown]:
+        answer = find(visitor, answer_id)
+        dataset = library.open(visitor.session_id, answer.dataset_id)
+        definitions = records.definitions(visitor.session_id, answer.dataset_id)
+        with services.slots.slot():
+            return answerer.breakdowns(dataset, definitions, answer)
 
     @app.get("/api/answers/{answer_id}/evidence/{check}")
     def evidence(

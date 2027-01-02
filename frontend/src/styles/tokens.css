@@ -1,0 +1,63 @@
+/* Colours, type and spacing come from docs/DESIGN.md. Spacing is in steps of 4px. */
+:root {
+  color-scheme: light;
+  --ledger: #dbe6dd;
+  --ledger-dark: #cfdcd2;
+  --sheet: #fafcf8;
+  --wash: #edf3ec;
+  --edge: #a9bfb0;
+  --rule: #c6d6cb;
+  --rule-on-ledger: #b5c8ba;
+  --field-edge: #5f7d6c;
+  --margin: #dc8f85;
+  --cloth: #153f36;
+  --cloth-deep: #0e2e28;
+  --cloth-soft: #c3d8cd;
+  --manila: #f2e6c8;
+  --manila-edge: #cdb987;
+  --shade: rgb(14 46 40 / 0.14);
+  --ink: #13213a;
+  --soft-ink: #4a596d;
+  --red-pencil: #b3261b;
+  --tick-green: #0c5c45;
+  --amber: #7a4700;
+  --pen-blue: #1a3f97;
+  --pen-blue-dark: #122e72;
+  --sql-keyword: #7a2b78;
+  --sql-string: #0c5c45;
+  --sql-number: #1a3f97;
+  --sql-comment: #5d6b80;
+  --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, Consolas, monospace;
+
+  /* Type: seven sizes and three weights. Only the headline, the answer and the stamp leave them. */
+  --text-1: 13px;
+  --text-2: 15px;
+  --text-3: 17px;
+  --text-4: 20px;
+  --text-5: 24px;
+  --text-6: 28px;
+  --text-7: 34px;
+  --strong: 600;
+  --heavy: 680;
+
+  /* One curve for everything that moves. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --page-gutter: clamp(16px, 4vw, 56px);
+  --wide: 1400px;
+
+  /* Where the double margin line sits on the sheet, and where writing starts and ends. */
+  --margin-line: 64px;
+  --line-gap: 32px;
+  --writing-start: calc(var(--margin-line) + var(--line-gap));
+  --writing-end: 32px;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --margin-line: 40px;
+    --line-gap: 16px;
+    --writing-end: 16px;
+  }
+}

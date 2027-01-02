@@ -7,6 +7,7 @@ column's type keeps the whole column as text, and a choice between two readings 
 import csv
 import gzip
 import io
+import itertools
 import re
 import zlib
 from collections.abc import Callable, Iterator
@@ -21,6 +22,7 @@ from queryproof.naming import clean_name, quote_name, quote_text, unused
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_COLUMNS = 100
+MOST_TITLES = 5
 
 type SqlType = Literal["VARCHAR", "BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN"]
 
@@ -57,7 +59,10 @@ def read_csv(filename: str, data: bytes, taken_names: set[str]) -> CsvTable:
     filename, data = _unzipped(filename, data)
     _refuse_other_files(filename, data)
     text, notes = _decode(filename, data)
-    header, rows, row_numbers = _split(filename, text)
+    header, rows, row_numbers, titles = _split(filename, text)
+    if titles:
+        first = "Row 1 looks" if titles == 1 else f"The first {titles} rows look"
+        notes.append(f"{first} like a title, so the headings were read from the row below.")
 
     columns: list[CsvColumn] = []
     names: set[str] = set()
@@ -174,8 +179,9 @@ def _decode(filename: str, data: bytes) -> tuple[str, list[str]]:
     return text, notes
 
 
-def _split(filename: str, text: str) -> tuple[list[str], list[list[str]], list[int]]:
-    """The header, the rows that aren't empty, and each row's number in a spreadsheet."""
+def _split(filename: str, text: str) -> tuple[list[str], list[list[str]], list[int], int]:
+    """The header, the rows that aren't empty, each row's number in a spreadsheet, and how many
+    title lines were skipped above the header."""
     separator = _separator(text)
     # Excel writes the separator on a line of its own in some countries.
     named = re.match(r"\ufeff?sep=(.)\r?\n", text)
@@ -185,6 +191,16 @@ def _split(filename: str, text: str) -> tuple[list[str], list[list[str]], list[i
 
     numbered = _rows(filename, text, separator, skipped)
     _, header = next(numbered, (0, []))
+    titles = 0
+    while _filled(header) == 1:
+        after = next(numbered, None)
+        if after is None:
+            break
+        if titles < MOST_TITLES and (_is_title(after[1]) or _looks_like_header(after[1])):
+            header, titles = after[1], titles + 1
+            continue
+        numbered = itertools.chain([after], numbered)
+        break
     # Files often have commas after the last real column, in some rows or in all of them.
     named_width = len(header)
     while named_width and not header[named_width - 1].strip():
@@ -222,7 +238,23 @@ def _split(filename: str, text: str) -> tuple[list[str], list[list[str]], list[i
     if width > named_width:
         for row in rows:
             row += [""] * (width - len(row))
-    return header[:width], rows, row_numbers
+    return header[:width], rows, row_numbers, titles
+
+
+def _filled(row: list[str]) -> int:
+    return sum(1 for cell in row if cell.strip())
+
+
+def _is_title(row: list[str]) -> bool:
+    return len(row) > 1 and _filled(row) == 1 and bool(row[0].strip())
+
+
+def _looks_like_header(row: list[str]) -> bool:
+    """Two or more words, no gaps and nothing that could be a number or a date."""
+    cells = [cell.strip() for cell in row]
+    while cells and not cells[-1]:
+        cells.pop()
+    return len(cells) > 1 and all(cell and not re.search(r"^\W*\d", cell) for cell in cells)
 
 
 def _rows(
@@ -340,6 +372,50 @@ def _read_column(
 
 
 @dataclass
+class Reread:
+    """A text column read again. Text that isn't in `values` becomes blank."""
+
+    type: SqlType
+    values: dict[str, str]
+    currency: str | None = None
+
+
+def reread_numbers(texts: set[str]) -> Reread | None:
+    """The numbers among some texts, such as all but "N/A". None when they can't be one column."""
+    numbers = {text for text in texts if _read_numbers({text.strip()}) is not None}
+    found = _read_numbers({text.strip() for text in numbers}) if numbers else None
+    if found is None or found.problem:
+        return None
+    whole = all(re.fullmatch(r"-?\d+", value) for value in found.values.values())
+    values = {text: found.values[text.strip()] for text in numbers}
+    return Reread("BIGINT" if whole else "DOUBLE", values, found.currency)
+
+
+def has_mixed_dates(texts: set[str]) -> bool:
+    """True when every text is a date, but they are written in ways that don't fit together."""
+    dates = _read_dates({text.strip() for text in texts})
+    return dates is not None and dates.values is None and not dates.odd
+
+
+def reread_dates(texts: set[str]) -> Reread | None:
+    """Dates in several styles, each read on its own. None when one could mean two days."""
+    values: dict[str, str] = {}
+    has_times = False
+    for style in _DATE_STYLES:
+        written = {text for text in texts if text not in values and style(text.strip())}
+        if not written:
+            continue
+        found = _read_dates({text.strip() for text in written})
+        if found is None or found.values is None or found.is_a_guess:
+            return None
+        values |= {text: found.values[text.strip()] for text in written}
+        has_times = has_times or found.has_times
+    if len(values) < len(texts):
+        return None
+    return Reread("TIMESTAMP" if has_times else "DATE", values)
+
+
+@dataclass
 class _Numbers:
     values: dict[str, str]
     currency: str | None = None
@@ -428,6 +504,8 @@ class _Dates:
     note: str = ""
     has_times: bool = False
     odd: set[str] = field(default_factory=set)
+    # True when day/month and month/day both fit.
+    is_a_guess: bool = False
 
 
 _TIME = (
@@ -449,13 +527,20 @@ _MONTHS = [
 ]
 
 
+def _with_month_name(text: str) -> re.Match[str] | None:
+    return _DAY_MONTH_NAME.fullmatch(text) or _MONTH_NAME_DAY.fullmatch(text)
+
+
+_DATE_STYLES: list[Callable[[str], re.Match[str] | None]] = [
+    _YEAR_FIRST.fullmatch,
+    _YEAR_LAST.fullmatch,
+    _with_month_name,
+]
+
+
 def _read_dates(texts: set[str]) -> _Dates | None:
     """None when these aren't dates at all."""
-    styles: list[Callable[[str], re.Match[str] | None]] = [
-        _YEAR_FIRST.fullmatch,
-        _YEAR_LAST.fullmatch,
-        lambda text: _DAY_MONTH_NAME.fullmatch(text) or _MONTH_NAME_DAY.fullmatch(text),
-    ]
+    styles = _DATE_STYLES
     few = [text for text, _ in zip(texts, range(200), strict=False)]
     if sum(any(style(text) for style in styles) for text in few) < len(few) * 0.6:
         return None
@@ -468,7 +553,7 @@ def _read_dates(texts: set[str]) -> _Dates | None:
         return _Dates(None, "some values aren't dates", odd=texts - set().union(*by_style))
 
     note = ""
-    month_first = False
+    month_first = is_a_guess = False
     if matches is by_style[1]:
         day_first_only = any(int(match["a"]) > 12 for match in matches.values())
         month_first_only = any(int(match["b"]) > 12 for match in matches.values())
@@ -480,6 +565,7 @@ def _read_dates(texts: set[str]) -> _Dates | None:
         elif month_first_only:
             note = "was read as month/day/year"
         else:
+            is_a_guess = True
             note = (
                 "could be day/month or month/day. It was read as day/month/year. "
                 "If that's wrong, write the dates like 2026-01-31 and add the file again"
@@ -511,6 +597,7 @@ def _read_dates(texts: set[str]) -> _Dates | None:
         },
         note,
         has_times,
+        is_a_guess=is_a_guess,
     )
 
 

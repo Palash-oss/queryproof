@@ -48,7 +48,10 @@ QueryProof answers a question about a dataset, checks the query behind the answe
 28. As an uploader, I want my file checked for problems as soon as I add it, so that I know what could make a number wrong.
 29. As an Excel user, I want to paste cells, so that I don't need to export a file.
 30. As an asker, I want to print or save an answer as a PDF with its evidence, so that I can send it to someone.
-31. As the owner, I want limits on use, so that one visitor can't spend the free AI quota.
+31. As an asker, I want to split a number into its parts with one click, so that I can see what is behind it.
+32. As a returning visitor, I want to find any page, question or earlier answer by typing part of its name, so that I don't have to look for it.
+33. As an asker, I want to copy an answer as text with its label, so that the label goes wherever the number goes.
+34. As the owner, I want limits on use, so that one visitor can't spend the free AI quota.
 
 ## How an answer is made
 
@@ -79,6 +82,7 @@ Each check returns *fine*, *problem*, *stopped* or *not checked*, a sentence, th
 | **Only reads data** | Parse the SQL. Allow exactly one statement and only a read. Refuse file, network, settings and extension functions. The database is also locked down separately, so this is not the only defence. |
 | **Nothing counted twice** | Find the table that owns the column being added or averaged. After the joins, compare total rows with distinct row numbers from that table. More rows than distinct rows means a double count. |
 | **Nothing left out** | Count rows of that same table which don't survive an inner join. |
+| **No suspicious rows** | Look among the rows the query used for exact copies, total rows, an amount at least 10 times bigger than all others, and a likely misspelling in a group or filter. A filter that leaves such rows out is fine. |
 | **No blank values** | Count blanks in the column being added or averaged. |
 | **Dates are covered** | Compare the dates asked for with the earliest and latest dates in the data. Allow a 3-day gap. |
 | **Spelling is consistent** | Look for values that match after trimming and ignoring case, both in filters and in groups. |
@@ -103,17 +107,32 @@ Runs when data is added, before any question. Each finding has a sentence, count
 | Finding | Rule |
 |---|---|
 | Repeated rows | Every column matches another row |
+| Total row | “Grand total” or “Subtotal”; or “Total” with a blank beside it, or with an amount equal to all the others added up; or an amount with every other column blank. Its gaps and words get no finding of their own |
 | Repeated id | An id column where over 90% of values are unique, but not all |
 | Blanks | Count per column |
 | Mixed spelling | Values that match after trimming and ignoring case |
+| Possible misspelling | One letter away from a value at least 20 times more common. Words of 5 or more letters without digits |
+| Mixed dates | Every value is a date, but not written in one way |
 | Text among numbers | A text column where over 60% of values are numbers |
 | Unusual values | More than 4 times the middle spread outside the middle half. Needs 12 or more rows |
 | Future dates | After today |
 | No match | An id that doesn't exist in the table it points to |
 
+Up to 5 title lines above the headings are skipped, and a note says so.
+
+### Repairs
+
+A finding with one clear repair has a button that fixes every row behind it: delete copies, delete total rows, use the most common spelling, change a likely misspelling, make text or an extreme amount blank, read mixed dates. Nothing is repaired without a click, and never in the sample shop. Only the copy on the site changes. Where only a person can know the right value, such as a blank amount or a date that could mean two days, there is no button. An amount made blank is still missing, so answers that need it stay Check this.
+
+**Known limit:** rows behind an answer from before a repair are looked up in the repaired data.
+
 ## Build a question without AI
 
 Menus for total, average or number of rows, then what to measure, how to group it, and one filter. Tables are linked when an id column clearly points to another table, or both share an id, code, number, email or phone column. When a link isn't clear, don't offer it. Active definitions are applied automatically. The second query must use a different structure from the first. Both go through every check.
+
+### Break it down
+
+An answer built from menus, or read by rules, offers up to 4 ways to split it, such as “by month of order date”. Each one is a new question with both queries and every check, so it can get a different label from the number it came from. Don't offer a split that repeats rows, has only one part, or has more than 40.
 
 ## Questions read without AI
 
@@ -130,6 +149,13 @@ Rules turn common typed questions into a choice from the menus: "total sales by 
 2. **Test your own AI:** a message to copy that contains the question and column names but no rows, then a box for the SQL that comes back.
 3. **Test your own file:** upload, paste, or open two practice files with hidden mistakes and an answer key.
 4. The published benchmark, including misses.
+
+## Find and History
+
+- **Find** (Ctrl/Cmd+K, or the button in the header) lists pages, suggested questions, other datasets and the 50 newest answers. Enter takes the first match.
+- **History** can be searched, and filtered by label.
+- **Copy answer** gives the question, the number, the label and its reason as text.
+- The home page has a question box for the sample shop. Its worked example is a saved copy of a real answer, so it shows at once. A test fails if the saved copy no longer matches what the product gives.
 
 ## Trust label
 
@@ -191,10 +217,12 @@ Hosts such as Vercel start and stop servers at will, and each has a disk of its 
 | POST | `/api/datasets` | Create from one or more CSVs. Returns tables, columns, row counts and delete time. |
 | POST | `/api/datasets/{id}/files` | Add another CSV |
 | GET, DELETE | `/api/datasets/{id}` | Describe or delete |
+| POST | `/api/datasets/{id}/repairs` | Repair every row behind one finding of the file check |
 | GET | `/api/datasets/{id}/columns/{table}/{column}` | Blanks, range and common values |
 | PUT | `/api/datasets/{id}/definitions` | Save definitions |
 | GET | `/api/answers/{id}/evidence/{check}` | The rows behind one problem, in pages |
 | POST | `/api/answers` | `{dataset_id, question}` or `{dataset_id, sql}`. Streams `reading`, `query`, `checks`, `correction`, `second`, `done`. |
+| GET | `/api/answers/{id}/breakdowns` | Ways to split the number |
 | GET | `/api/answers`, `/api/answers/{id}` | This browser's history |
 | GET | `/api/benchmark` | Latest published run |
 | GET | `/api/health` | Health check |

@@ -9,7 +9,7 @@ import zlib
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -129,6 +129,20 @@ def add_files(
     with _changes(_path(dataset.id)):
         had_tables = [table.name for table in describe(dataset)]
         return _load(dataset.id, path, files, had_tables, dataset.path)
+
+
+def change(dataset: Dataset, work: Callable[[duckdb.DuckDBPyConnection], str]) -> LoadedFiles:
+    """Change the rows in a copy beside the old file, as `add_files` does with `keep_old`.
+
+    `work` returns what it did. When it fails, the dataset stays as it was.
+    """
+    path = dataset.path.with_name(f"data-{uuid4().hex}.duckdb")
+    with _changes(_path(dataset.id)), _new_version(path) as unfinished:
+        shutil.copyfile(dataset.path, unfinished)
+        with _writable(unfinished) as db:
+            note = work(db)
+            currency = _currency(db)
+    return LoadedFiles(replace(dataset, path=path, currency=currency), [note])
 
 
 def delete(dataset: Dataset) -> None:

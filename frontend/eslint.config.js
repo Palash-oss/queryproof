@@ -4,7 +4,8 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Hairline's engine is kept as it came, and its figures are plain scripts that use it.
+  globalIgnores(['dist', 'src/hairline/*.js']),
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

@@ -64,6 +64,8 @@ First frozen hash: `6810a582f5d6cfd4698ead56e5bdfc79721de3f476b79ba72eefd974b80e
 
 Changes since: none.
 
+The check for suspicious rows was added on 2027-01-02, after the freeze, so no case plants one.
+
 ## The data
 
 Rows and columns were dropped to keep the files small (`make_data.py`). No mistake was added to

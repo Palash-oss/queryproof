@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from 'react'
 import { getMenus, type Measure, type MenuChoice, type MenuFilter, type MenuOperator } from '../api'
 import { Failure } from '../Failure'
-import { useDatasetLoad, useWorkspace } from '../workspace'
+import { useAsking, useData, useDatasetLoad } from '../workspace'
 
 const HOW_WORDS: Record<Measure['how'], string> = {
   total: 'total',
@@ -52,7 +52,8 @@ export function MenuForm() {
 }
 
 function Menus({ measures }: { measures: Measure[] }) {
-  const { dataset, main } = useWorkspace()
+  const { dataset } = useData()
+  const { main } = useAsking()
   const hows = HOWS.filter((h) => measures.some((m) => m.how === h))
   const [chosenHow, setHow] = useState<Measure['how']>('total')
   const [measureKey, setMeasureKey] = useState('')
